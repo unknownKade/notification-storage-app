@@ -4,6 +4,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import io.github.unknownkade.notificationstorage.data.apps.AppCategory
 import io.github.unknownkade.notificationstorage.di.ApplicationScope
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,7 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-/** The settings the capture path reads. More settings arrive with the MVP settings screen. */
+/** The app's settings (spec section 5), kept in DataStore. */
 data class CaptureSettings(
     /** Master switch: pauses capture without revoking notification access. */
     val captureEnabled: Boolean = true,
@@ -26,7 +29,16 @@ data class CaptureSettings(
     val ignoreOngoing: Boolean = true,
     /** Keep every update of a notification instead of only its latest version. */
     val keepAllUpdates: Boolean = false,
+    /** App types whose notifications are saved. Each app can override its type. */
+    val trackedCategories: Set<AppCategory> = AppCategory.defaultTracked,
+    /** Auto-delete entries older than this many days (favorites excepted); 0 keeps everything. */
+    val retentionDays: Int = 0,
+    /** Show only the app and time in the history list until a row is tapped. */
+    val hideContent: Boolean = false,
 )
+
+/** The auto-delete choices offered, in days; 0 means never. */
+val RETENTION_OPTIONS = listOf(0, 7, 30, 90)
 
 @Singleton
 class CaptureSettingsRepository @Inject constructor(
@@ -40,6 +52,9 @@ class CaptureSettingsRepository @Inject constructor(
                 captureEnabled = prefs[CAPTURE_ENABLED] ?: true,
                 ignoreOngoing = prefs[IGNORE_ONGOING] ?: true,
                 keepAllUpdates = prefs[KEEP_ALL_UPDATES] ?: false,
+                trackedCategories = AppCategory.tracked(prefs[TOGGLED_CATEGORIES].orEmpty()),
+                retentionDays = prefs[RETENTION_DAYS] ?: 0,
+                hideContent = prefs[HIDE_CONTENT] ?: false,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -53,9 +68,23 @@ class CaptureSettingsRepository @Inject constructor(
 
     suspend fun setKeepAllUpdates(keep: Boolean) = dataStore.edit { it[KEEP_ALL_UPDATES] = keep }
 
+    suspend fun setRetentionDays(days: Int) = dataStore.edit { it[RETENTION_DAYS] = days }
+
+    suspend fun setHideContent(hide: Boolean) = dataStore.edit { it[HIDE_CONTENT] = hide }
+
+    /** Stores only types switched away from their default; see [AppCategory.tracked]. */
+    suspend fun setCategoryTracked(category: AppCategory, tracked: Boolean) = dataStore.edit { prefs ->
+        val toggled = prefs[TOGGLED_CATEGORIES].orEmpty().toMutableSet()
+        if (tracked == category.trackedByDefault) toggled.remove(category.name) else toggled.add(category.name)
+        prefs[TOGGLED_CATEGORIES] = toggled
+    }
+
     private companion object {
         val CAPTURE_ENABLED = booleanPreferencesKey("capture_enabled")
         val IGNORE_ONGOING = booleanPreferencesKey("ignore_ongoing")
         val KEEP_ALL_UPDATES = booleanPreferencesKey("keep_all_updates")
+        val TOGGLED_CATEGORIES = stringSetPreferencesKey("toggled_categories")
+        val RETENTION_DAYS = intPreferencesKey("retention_days")
+        val HIDE_CONTENT = booleanPreferencesKey("hide_content")
     }
 }

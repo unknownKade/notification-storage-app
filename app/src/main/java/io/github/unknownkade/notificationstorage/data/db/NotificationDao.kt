@@ -19,6 +19,15 @@ interface NotificationDao {
     @Query("SELECT COUNT(*) FROM notifications")
     fun observeCount(): Flow<Int>
 
+    /** Stored notifications per app, labelled with the app name of its latest entry. */
+    @Query(
+        "SELECT packageName, " +
+            "(SELECT n2.appLabel FROM notifications n2 WHERE n2.packageName = n.packageName " +
+            "ORDER BY n2.postTime DESC LIMIT 1) AS appLabel, " +
+            "COUNT(*) AS notificationCount FROM notifications n GROUP BY packageName",
+    )
+    fun observeAppCounts(): Flow<List<AppCount>>
+
     /** The most recently stored row for a notification key, used for dedupe. */
     @Query("SELECT * FROM notifications WHERE sbnKey = :sbnKey ORDER BY id DESC LIMIT 1")
     suspend fun latestForKey(sbnKey: String): NotificationEntity?
@@ -34,4 +43,24 @@ interface NotificationDao {
 
     @Query("UPDATE notifications SET isRead = :isRead WHERE id = :id")
     suspend fun setRead(id: Long, isRead: Boolean)
+
+    @Query("SELECT iconPath FROM notifications WHERE packageName = :packageName AND iconPath IS NOT NULL")
+    suspend fun iconPathsForPackage(packageName: String): List<String>
+
+    @Query("DELETE FROM notifications WHERE packageName = :packageName")
+    suspend fun deleteForPackage(packageName: String): Int
+
+    @Query("SELECT iconPath FROM notifications WHERE iconPath IS NOT NULL")
+    suspend fun allIconPaths(): List<String>
+
+    @Query("DELETE FROM notifications")
+    suspend fun deleteAll(): Int
+
+    /** Icons of the entries [deleteOlderThan] removes. */
+    @Query("SELECT iconPath FROM notifications WHERE postTime < :cutoff AND isFavorite = 0 AND iconPath IS NOT NULL")
+    suspend fun iconPathsOlderThan(cutoff: Long): List<String>
+
+    /** Auto-delete: removes entries posted before [cutoff], except favorites. */
+    @Query("DELETE FROM notifications WHERE postTime < :cutoff AND isFavorite = 0")
+    suspend fun deleteOlderThan(cutoff: Long): Int
 }

@@ -13,6 +13,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.Multibinds
 import io.github.unknownkade.notificationstorage.capture.NotificationListenerHook
+import io.github.unknownkade.notificationstorage.data.db.ALL_MIGRATIONS
 import io.github.unknownkade.notificationstorage.data.db.AppDatabase
 import io.github.unknownkade.notificationstorage.data.db.AppRuleDao
 import io.github.unknownkade.notificationstorage.data.db.DatabasePassphrase
@@ -45,6 +46,7 @@ object AppModule {
         val factory = SupportOpenHelperFactory(DatabasePassphrase.get(context))
         return Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.FILE_NAME)
             .openHelperFactory(factory)
+            .addMigrations(*ALL_MIGRATIONS)
             .build()
     }
 
