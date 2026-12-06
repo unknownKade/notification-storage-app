@@ -48,4 +48,34 @@ class HistoryFilterTest {
             options,
         )
     }
+
+    @Test
+    fun starredShowsOnlyFavorites() {
+        val starred = mail.copy(isFavorite = true)
+        assertEquals(listOf(starred), filterEntries(listOf(chat, starred, news), "", null, HistoryCollection.Starred))
+    }
+
+    @Test
+    fun folderShowsOnlyItsEntriesAndCombinesWithSearchAndApp() {
+        val work = 7L
+        val inWork = listOf(chat.copy(folderId = work), mail.copy(folderId = work))
+        val entries = inWork + news.copy(folderId = 8L)
+        assertEquals(inWork, filterEntries(entries, "", null, HistoryCollection.Folder(work)))
+        assertEquals(listOf(inWork[1]), filterEntries(entries, "invoice", null, HistoryCollection.Folder(work)))
+        assertEquals(listOf(inWork[0]), filterEntries(entries, "", "com.example.chat", HistoryCollection.Folder(work)))
+    }
+
+    @Test
+    fun deletedFolderFallsBackToAll() {
+        assertEquals(HistoryCollection.All, validCollection(HistoryCollection.Folder(3), setOf(1, 2)))
+        assertEquals(HistoryCollection.Folder(2), validCollection(HistoryCollection.Folder(2), setOf(1, 2)))
+        assertEquals(HistoryCollection.Starred, validCollection(HistoryCollection.Starred, emptySet()))
+    }
+
+    @Test
+    fun folderNamesAreTrimmedAndBlankIsRejected() {
+        assertEquals("Work stuff", cleanFolderName("  Work   stuff "))
+        assertEquals(null, cleanFolderName("   "))
+        assertEquals(40, cleanFolderName("x".repeat(100))?.length)
+    }
 }

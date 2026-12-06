@@ -3,6 +3,9 @@ package io.github.unknownkade.notificationstorage.ui.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.unknownkade.notificationstorage.data.HistoryCleaner
+import io.github.unknownkade.notificationstorage.data.db.FolderDao
+import io.github.unknownkade.notificationstorage.data.db.FolderEntity
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
 import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
 import io.github.unknownkade.notificationstorage.open.NotificationOpener
@@ -24,6 +27,8 @@ import kotlinx.coroutines.launch
 data class HistoryState(
     val entries: List<NotificationEntity> = emptyList(),
     val apps: List<AppOption> = emptyList(),
+    val folders: List<FolderEntity> = emptyList(),
+    val collection: HistoryCollection = HistoryCollection.All,
     val totalCount: Int = 0,
     val loading: Boolean = true,
 )
@@ -31,6 +36,8 @@ data class HistoryState(
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val dao: NotificationDao,
+    private val folderDao: FolderDao,
+    private val cleaner: HistoryCleaner,
     private val opener: NotificationOpener,
 ) : ViewModel() {
 
@@ -40,16 +47,27 @@ class HistoryViewModel @Inject constructor(
     private val _selectedPackage = MutableStateFlow<String?>(null)
     val selectedPackage: StateFlow<String?> = _selectedPackage.asStateFlow()
 
+    private val _collection = MutableStateFlow<HistoryCollection>(HistoryCollection.All)
+
     private val _openFailures = MutableSharedFlow<NotificationEntity>(extraBufferCapacity = 1)
 
     /** Entries for which no step of the open chain worked, for a message on screen. */
     val openFailures: SharedFlow<NotificationEntity> = _openFailures.asSharedFlow()
 
+    private val _removed = MutableSharedFlow<NotificationEntity>(extraBufferCapacity = 4)
+
+    /** Entries just removed, for an "Undo" message. Answer each with [undoRemove] or [confirmRemove]. */
+    val removed: SharedFlow<NotificationEntity> = _removed.asSharedFlow()
+
     val state: StateFlow<HistoryState> =
-        combine(dao.observeAll(), _query, _selectedPackage) { all, query, pkg ->
+        combine(dao.observeAll(), folderDao.observeAll(), _query, _selectedPackage, _collection) {
+                all, folders, query, pkg, collection ->
+            val current = validCollection(collection, folders.mapTo(HashSet()) { it.id })
             HistoryState(
-                entries = filterEntries(all, query, pkg),
+                entries = filterEntries(all, query, pkg, current),
                 apps = appOptions(all),
+                folders = folders,
+                collection = current,
                 totalCount = all.size,
                 loading = false,
             )
@@ -65,11 +83,62 @@ class HistoryViewModel @Inject constructor(
         _selectedPackage.value = packageName
     }
 
+    fun selectCollection(collection: HistoryCollection) {
+        _collection.value = collection
+    }
+
     /** Runs the tap-to-open chain. Call it from a tap, while our activity is on screen. */
     fun open(entry: NotificationEntity) {
         viewModelScope.launch {
             if (opener.open(entry) == null) _openFailures.tryEmit(entry)
         }
+    }
+
+    fun setStarred(entry: NotificationEntity, starred: Boolean) {
+        viewModelScope.launch { dao.setFavorite(entry.id, starred) }
+    }
+
+    /** Moves [entry] to the folder [folderId], or out of any folder when null. */
+    fun moveToFolder(entry: NotificationEntity, folderId: Long?) {
+        viewModelScope.launch { dao.setFolder(entry.id, folderId) }
+    }
+
+    /** Makes a folder named [name] and moves [entry] into it. Blank names are ignored. */
+    fun moveToNewFolder(entry: NotificationEntity, name: String) {
+        val clean = cleanFolderName(name) ?: return
+        viewModelScope.launch {
+            val id = folderDao.insert(FolderEntity(name = clean, createdAt = System.currentTimeMillis()))
+            dao.setFolder(entry.id, id)
+        }
+    }
+
+    fun renameFolder(folderId: Long, name: String) {
+        val clean = cleanFolderName(name) ?: return
+        viewModelScope.launch { folderDao.rename(folderId, clean) }
+    }
+
+    /** Deletes a folder. Its entries are kept and go back to no folder. */
+    fun deleteFolder(folderId: Long) {
+        viewModelScope.launch {
+            dao.clearFolder(folderId)
+            folderDao.delete(folderId)
+        }
+    }
+
+    /** Removes [entry] from the history. It can come back with [undoRemove] until [confirmRemove]. */
+    fun remove(entry: NotificationEntity) {
+        viewModelScope.launch {
+            if (cleaner.deleteEntry(entry.id)) _removed.emit(entry)
+        }
+    }
+
+    fun undoRemove(entry: NotificationEntity) {
+        viewModelScope.launch { cleaner.restore(entry) }
+    }
+
+    /** The removal of [entry] is final: its icon file goes too. */
+    fun confirmRemove(entry: NotificationEntity) {
+        viewModelScope.launch(Dispatchers.IO) { cleaner.discardIcon(entry.iconPath) }
     }
 
     fun observeEntry(id: Long): Flow<NotificationEntity?> = dao.observeById(id)

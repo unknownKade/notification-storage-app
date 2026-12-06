@@ -10,19 +10,25 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.unknownkade.notificationstorage.ui.MainViewModel
-import io.github.unknownkade.notificationstorage.ui.debug.RawExtrasScreen
+import io.github.unknownkade.notificationstorage.ui.history.DetailSheet
+import io.github.unknownkade.notificationstorage.ui.history.HistoryActions
 import io.github.unknownkade.notificationstorage.ui.history.HistoryScreen
 import io.github.unknownkade.notificationstorage.ui.history.HistoryViewModel
 import io.github.unknownkade.notificationstorage.ui.onboarding.NotificationAccess
@@ -35,7 +41,7 @@ import io.github.unknownkade.notificationstorage.ui.settings.TrackedAppsScreen
 import io.github.unknownkade.notificationstorage.ui.settings.TrackedAppsViewModel
 import io.github.unknownkade.notificationstorage.ui.theme.NotificationStorageTheme
 
-/** Screens other than the raw extras view, which opens over the history list. */
+/** Full screens. The detail sheet opens over the history list. */
 private enum class Screen { History, Settings, TrackedApps }
 
 @AndroidEntryPoint
@@ -64,9 +70,9 @@ class MainActivity : ComponentActivity() {
                     screen = if (screen == Screen.TrackedApps) Screen.Settings else Screen.History
                 }
 
-                // The entry whose raw extras are showing, or null for the history list.
-                var extrasEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
-                BackHandler(enabled = extrasEntryId != null) { extrasEntryId = null }
+                // The entry whose detail sheet is showing, or null.
+                var detailEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
+                val snackbarHostState = remember { SnackbarHostState() }
 
                 LaunchedEffect(Unit) {
                     historyViewModel.openFailures.collect { entry ->
@@ -78,27 +84,37 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+                LaunchedEffect(Unit) {
+                    historyViewModel.removed.collect { entry ->
+                        // Each removal gets its own message; a newer one replaces the one showing,
+                        // which makes that earlier removal final.
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = "Removed",
+                                actionLabel = "Undo",
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                historyViewModel.undoRemove(entry)
+                            } else {
+                                historyViewModel.confirmRemove(entry)
+                            }
+                        }
+                    }
+                }
+
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                ) { padding ->
                     val contentModifier = Modifier.padding(padding)
-                    val entryId = extrasEntryId
                     when {
                         !accessGranted -> OnboardingScreen(
                             onOpenNotificationAccess = { NotificationAccess.openSettings(this) },
                             onOpenAppInfo = { NotificationAccess.openAppInfo(this) },
                             modifier = contentModifier,
                         )
-
-                        entryId != null -> {
-                            val entryFlow = remember(entryId) { historyViewModel.observeEntry(entryId) }
-                            val entry by entryFlow.collectAsStateWithLifecycle(initialValue = null)
-                            RawExtrasScreen(
-                                entry = entry,
-                                hasLiveIntent = entry?.let(historyViewModel::hasLiveIntent) ?: false,
-                                onBack = { extrasEntryId = null },
-                                onOpen = historyViewModel::open,
-                                modifier = contentModifier,
-                            )
-                        }
 
                         screen == Screen.Settings -> settings?.let { current ->
                             val storedCount by settingsViewModel.storedCount.collectAsStateWithLifecycle()
@@ -141,6 +157,18 @@ class MainActivity : ComponentActivity() {
                             val state by historyViewModel.state.collectAsStateWithLifecycle()
                             val query by historyViewModel.query.collectAsStateWithLifecycle()
                             val selectedPackage by historyViewModel.selectedPackage.collectAsStateWithLifecycle()
+                            val historyActions = remember {
+                                HistoryActions(
+                                    onOpen = historyViewModel::open,
+                                    onShowDetail = { detailEntryId = it.id },
+                                    onSetStarred = historyViewModel::setStarred,
+                                    onMoveToFolder = historyViewModel::moveToFolder,
+                                    onMoveToNewFolder = historyViewModel::moveToNewFolder,
+                                    onRemove = historyViewModel::remove,
+                                    onRenameFolder = historyViewModel::renameFolder,
+                                    onDeleteFolder = historyViewModel::deleteFolder,
+                                )
+                            }
                             HistoryScreen(
                                 state = state,
                                 query = query,
@@ -149,11 +177,21 @@ class MainActivity : ComponentActivity() {
                                 hideContent = settings?.hideContent ?: false,
                                 onQueryChange = historyViewModel::setQuery,
                                 onSelectPackage = historyViewModel::selectPackage,
-                                onOpen = historyViewModel::open,
-                                onShowExtras = { extrasEntryId = it.id },
+                                onSelectCollection = historyViewModel::selectCollection,
+                                actions = historyActions,
                                 onOpenSettings = { screen = Screen.Settings },
                                 modifier = contentModifier,
                             )
+                            detailEntryId?.let { entryId ->
+                                val entryFlow = remember(entryId) { historyViewModel.observeEntry(entryId) }
+                                val entry by entryFlow.collectAsStateWithLifecycle(initialValue = null)
+                                DetailSheet(
+                                    entry = entry,
+                                    hasLiveIntent = entry?.let(historyViewModel::hasLiveIntent) ?: false,
+                                    onDismiss = { detailEntryId = null },
+                                    onOpen = historyViewModel::open,
+                                )
+                            }
                         }
                     }
                 }
