@@ -19,7 +19,10 @@ import kotlinx.coroutines.flow.stateIn
 data class CaptureSettings(
     /** Master switch: pauses capture without revoking notification access. */
     val captureEnabled: Boolean = true,
-    /** Skip notifications flagged FLAG_ONGOING_EVENT (media players, navigation, and so on). */
+    /**
+     * Skip ongoing and foreground-service notifications ("X is running", timers, and so on).
+     * Media, progress, battery, system status and group summaries are skipped regardless.
+     */
     val ignoreOngoing: Boolean = true,
     /** Keep every update of a notification instead of only its latest version. */
     val keepAllUpdates: Boolean = false,

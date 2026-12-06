@@ -1,6 +1,5 @@
 package io.github.unknownkade.notificationstorage.capture
 
-import android.app.Notification
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -53,7 +52,10 @@ class NotificationRecorder @Inject constructor(
         val rule = appRuleDao.get(sbn.packageName)
         if (rule?.excluded == true) return
         val ignoreOngoing = rule?.ignoreOngoing ?: current.ignoreOngoing
-        if (ignoreOngoing && sbn.notification.flags and Notification.FLAG_ONGOING_EVENT != 0) return
+        StatusFilter.skipReason(StatusSignals.from(sbn), ignoreOngoing)?.let { reason ->
+            if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "Skipped ${sbn.key}: $reason")
+            return
+        }
 
         val captured = parser.parse(sbn)
         val latest = notificationDao.latestForKey(captured.sbnKey)
