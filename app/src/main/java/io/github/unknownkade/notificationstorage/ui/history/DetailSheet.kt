@@ -1,23 +1,27 @@
-package io.github.unknownkade.notificationstorage.ui.debug
+package io.github.unknownkade.notificationstorage.ui.history
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
 import java.text.DateFormat
@@ -26,54 +30,62 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * Debug view of one entry's stored fields and raw `Notification.extras` (spec section 8.3),
- * for researching per-app deep-link adapters. Text is selectable so it can be copied.
+ * An entry's stored fields and raw `Notification.extras` (spec section 8.3), in a bottom sheet
+ * that slides up partway over the list and can be dragged up to full height. Text is
+ * selectable so it can be copied, for researching per-app deep-link adapters.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RawExtrasScreen(
+fun DetailSheet(
     entry: NotificationEntity?,
     hasLiveIntent: Boolean,
-    onBack: () -> Unit,
+    onDismiss: () -> Unit,
     onOpen: (NotificationEntity) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
         ) {
-            TextButton(onClick = onBack) { Text("Back") }
+            Text(
+                entry?.let { it.appLabel.ifBlank { it.packageName } } ?: "Detail",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             if (entry != null) TextButton(onClick = { onOpen(entry) }) { Text("Open") }
         }
         HorizontalDivider()
         if (entry == null) {
             Text("This entry no longer exists.", modifier = Modifier.padding(16.dp))
-            return@Column
+            return@ModalBottomSheet
         }
         val prettyExtras = remember(entry.rawExtrasJson) { prettyJson(entry.rawExtrasJson) }
         SelectionContainer {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Fields", style = MaterialTheme.typography.titleMedium)
+                Text("Fields", style = MaterialTheme.typography.titleSmall)
                 Text(
                     fieldsText(entry, hasLiveIntent),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                 )
                 if (entry.messagesJson != null) {
-                    Text("Messages", style = MaterialTheme.typography.titleMedium)
+                    Text("Messages", style = MaterialTheme.typography.titleSmall)
                     Text(
                         prettyJson(entry.messagesJson),
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                     )
                 }
-                Text("Raw extras", style = MaterialTheme.typography.titleMedium)
+                Text("Raw extras", style = MaterialTheme.typography.titleSmall)
                 Text(
                     prettyExtras,
                     style = MaterialTheme.typography.bodySmall,
@@ -101,6 +113,8 @@ private fun fieldsText(entry: NotificationEntity, hasLiveIntent: Boolean): Strin
     "iconPath" to entry.iconPath,
     "contentHash" to entry.contentHash,
     "isRead" to entry.isRead,
+    "isFavorite" to entry.isFavorite,
+    "folderId" to entry.folderId,
     "extractedUrl" to entry.extractedUrl,
     "lastOpenStrategy" to entry.lastOpenStrategy,
     "livePendingIntent" to if (hasLiveIntent) "cached" else "not cached",

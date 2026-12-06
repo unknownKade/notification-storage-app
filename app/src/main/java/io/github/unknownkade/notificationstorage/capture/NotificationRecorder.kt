@@ -78,9 +78,13 @@ class NotificationRecorder @Inject constructor(
         when (decision) {
             SaveDecision.Insert -> notificationDao.insert(entity)
             is SaveDecision.Replace -> {
-                // A new version is unread again, but stays a favorite if it was one.
+                // A new version is unread again, but stays starred and in its folder.
                 notificationDao.update(
-                    entity.copy(id = decision.id, isFavorite = latest?.isFavorite ?: false),
+                    entity.copy(
+                        id = decision.id,
+                        isFavorite = latest?.isFavorite ?: false,
+                        folderId = latest?.folderId,
+                    ),
                 )
                 if (latest?.iconPath != iconPath) iconStore.delete(latest?.iconPath)
             }

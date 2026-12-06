@@ -44,6 +44,19 @@ interface NotificationDao {
     @Query("UPDATE notifications SET isRead = :isRead WHERE id = :id")
     suspend fun setRead(id: Long, isRead: Boolean)
 
+    @Query("UPDATE notifications SET isFavorite = :favorite WHERE id = :id")
+    suspend fun setFavorite(id: Long, favorite: Boolean)
+
+    @Query("UPDATE notifications SET folderId = :folderId WHERE id = :id")
+    suspend fun setFolder(id: Long, folderId: Long?)
+
+    /** Takes every entry out of a folder that is being deleted. */
+    @Query("UPDATE notifications SET folderId = NULL WHERE folderId = :folderId")
+    suspend fun clearFolder(folderId: Long)
+
+    @Query("DELETE FROM notifications WHERE id = :id")
+    suspend fun deleteById(id: Long): Int
+
     @Query("SELECT iconPath FROM notifications WHERE packageName = :packageName AND iconPath IS NOT NULL")
     suspend fun iconPathsForPackage(packageName: String): List<String>
 

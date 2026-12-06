@@ -17,6 +17,7 @@ import io.github.unknownkade.notificationstorage.data.db.ALL_MIGRATIONS
 import io.github.unknownkade.notificationstorage.data.db.AppDatabase
 import io.github.unknownkade.notificationstorage.data.db.AppRuleDao
 import io.github.unknownkade.notificationstorage.data.db.DatabasePassphrase
+import io.github.unknownkade.notificationstorage.data.db.FolderDao
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -55,6 +56,9 @@ object AppModule {
 
     @Provides
     fun appRuleDao(db: AppDatabase): AppRuleDao = db.appRuleDao()
+
+    @Provides
+    fun folderDao(db: AppDatabase): FolderDao = db.folderDao()
 
     @Provides
     @Singleton

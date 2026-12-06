@@ -17,6 +17,7 @@ import androidx.room.PrimaryKey
         Index("sbnKey"),
         Index("packageName"),
         Index("postTime"),
+        Index("folderId"),
     ],
 )
 data class NotificationEntity(
@@ -44,6 +45,8 @@ data class NotificationEntity(
     val extractedUrl: String? = null,
     /** The tap-to-open strategy that last worked for this entry, or null if never opened. */
     val lastOpenStrategy: OpenStrategy? = null,
+    /** The [FolderEntity] the user moved this entry to, or null for none. */
+    val folderId: Long? = null,
 )
 
 /** Steps of the tap-to-open chain (spec section 3), in the order they are tried. */

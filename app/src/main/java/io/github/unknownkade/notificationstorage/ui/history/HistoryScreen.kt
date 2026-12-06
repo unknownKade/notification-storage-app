@@ -1,6 +1,13 @@
 package io.github.unknownkade.notificationstorage.ui.history
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,12 +18,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -30,17 +40,37 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.unknownkade.notificationstorage.R
+import io.github.unknownkade.notificationstorage.data.db.FolderEntity
 import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
+import org.json.JSONArray
+import org.json.JSONException
+
+/** What the history list can do with an entry or a folder. */
+class HistoryActions(
+    val onOpen: (NotificationEntity) -> Unit,
+    val onShowDetail: (NotificationEntity) -> Unit,
+    val onSetStarred: (NotificationEntity, Boolean) -> Unit,
+    val onMoveToFolder: (NotificationEntity, Long?) -> Unit,
+    val onMoveToNewFolder: (NotificationEntity, String) -> Unit,
+    val onRemove: (NotificationEntity) -> Unit,
+    val onRenameFolder: (Long, String) -> Unit,
+    val onDeleteFolder: (Long) -> Unit,
+)
 
 /**
- * The history list (spec section 6.2): newest first, search, filter by app, app icons and the
- * open-strategy badge. Tap a row to open it; long-press, or tap "Extras", to see its raw extras.
+ * The history list (spec section 6.2): newest first, search, filter by app, starred or folder,
+ * app icons and the open-strategy badge. Tap a row to expand it, like a notification in the
+ * shade: it shows more of the content and a row of actions (open, star, move to folder,
+ * detail, remove). Long-press a row for its detail sheet.
  */
 @Composable
 fun HistoryScreen(
@@ -51,11 +81,16 @@ fun HistoryScreen(
     hideContent: Boolean,
     onQueryChange: (String) -> Unit,
     onSelectPackage: (String?) -> Unit,
-    onOpen: (NotificationEntity) -> Unit,
-    onShowExtras: (NotificationEntity) -> Unit,
+    onSelectCollection: (HistoryCollection) -> Unit,
+    actions: HistoryActions,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // One row is expanded at a time; tapping another one moves the expansion there.
+    var expandedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var moveEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val folderNames = remember(state.folders) { state.folders.associate { it.id to it.name } }
+
     Column(modifier = modifier.fillMaxSize()) {
         if (!listenerConnected) {
             Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
@@ -80,25 +115,149 @@ fun HistoryScreen(
             )
             TextButton(onClick = onOpenSettings) { Text("Settings") }
         }
+        if (state.totalCount > 0) {
+            CollectionRow(state.folders, state.collection, onSelectCollection)
+        }
+        (state.collection as? HistoryCollection.Folder)?.let { selected ->
+            state.folders.firstOrNull { it.id == selected.id }?.let { folder ->
+                FolderBar(folder, actions.onRenameFolder, actions.onDeleteFolder)
+            }
+        }
         if (state.apps.size > 1) {
             AppFilterRow(state.apps, selectedPackage, onSelectPackage)
         }
         when {
             state.loading -> Unit
             state.totalCount == 0 -> EmptyMessage("No notifications saved yet. New ones will appear here.")
-            state.entries.isEmpty() -> EmptyMessage("Nothing matches.")
+            state.entries.isEmpty() -> EmptyMessage(
+                when (state.collection) {
+                    HistoryCollection.Starred -> "No starred notifications. Tap one, then the star."
+                    is HistoryCollection.Folder -> "This folder is empty. Tap a notification, then the folder icon."
+                    HistoryCollection.All -> "Nothing matches."
+                },
+            )
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(state.entries, key = { it.id }) { entry ->
                     HistoryRow(
                         entry = entry,
+                        folderName = entry.folderId?.let(folderNames::get),
                         hideContent = hideContent,
-                        onOpen = { onOpen(entry) },
-                        onShowExtras = { onShowExtras(entry) },
+                        expanded = expandedId == entry.id,
+                        onToggle = { expandedId = if (expandedId == entry.id) null else entry.id },
+                        onMove = { moveEntryId = entry.id },
+                        actions = actions,
+                        modifier = Modifier.animateItem(),
                     )
                     HorizontalDivider()
                 }
             }
         }
+    }
+
+    val moveEntry = moveEntryId?.let { id -> state.entries.firstOrNull { it.id == id } }
+    if (moveEntry != null) {
+        MoveToFolderDialog(
+            folders = state.folders,
+            currentFolderId = moveEntry.folderId,
+            onMove = { folderId ->
+                actions.onMoveToFolder(moveEntry, folderId)
+                moveEntryId = null
+            },
+            onCreate = { name ->
+                actions.onMoveToNewFolder(moveEntry, name)
+                moveEntryId = null
+            },
+            onDismiss = { moveEntryId = null },
+        )
+    }
+}
+
+/** All, Starred, then each folder. */
+@Composable
+private fun CollectionRow(
+    folders: List<FolderEntity>,
+    selected: HistoryCollection,
+    onSelect: (HistoryCollection) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            FilterChip(
+                selected = selected == HistoryCollection.All,
+                onClick = { onSelect(HistoryCollection.All) },
+                label = { Text("All") },
+            )
+        }
+        item {
+            FilterChip(
+                selected = selected == HistoryCollection.Starred,
+                onClick = { onSelect(HistoryCollection.Starred) },
+                label = { Text("Starred") },
+                leadingIcon = { SmallIcon(R.drawable.ic_action_star) },
+            )
+        }
+        items(folders, key = { it.id }) { folder ->
+            val folderCollection = HistoryCollection.Folder(folder.id)
+            FilterChip(
+                selected = selected == folderCollection,
+                onClick = {
+                    onSelect(if (selected == folderCollection) HistoryCollection.All else folderCollection)
+                },
+                label = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { SmallIcon(R.drawable.ic_action_folder) },
+            )
+        }
+    }
+}
+
+/** Rename and delete for the folder being viewed. */
+@Composable
+private fun FolderBar(
+    folder: FolderEntity,
+    onRename: (Long, String) -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    var renaming by rememberSaveable(folder.id) { mutableStateOf(false) }
+    var deleting by rememberSaveable(folder.id) { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+    ) {
+        Text(
+            folder.name,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { renaming = true }) { Text("Rename") }
+        TextButton(onClick = { deleting = true }) { Text("Delete folder") }
+    }
+    if (renaming) {
+        FolderNameDialog(
+            title = "Rename folder",
+            initial = folder.name,
+            confirmLabel = "Rename",
+            onConfirm = { name ->
+                onRename(folder.id, name)
+                renaming = false
+            },
+            onDismiss = { renaming = false },
+        )
+    }
+    if (deleting) {
+        ConfirmDialog(
+            title = "Delete \"${folder.name}\"?",
+            text = "The notifications in it are kept and go back to no folder.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                onDelete(folder.id)
+                deleting = false
+            },
+            onDismiss = { deleting = false },
+        )
     }
 }
 
@@ -135,75 +294,194 @@ private fun AppFilterRow(
 @Composable
 private fun HistoryRow(
     entry: NotificationEntity,
+    folderName: String?,
     hideContent: Boolean,
-    onOpen: () -> Unit,
-    onShowExtras: () -> Unit,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onMove: () -> Unit,
+    actions: HistoryActions,
+    modifier: Modifier = Modifier,
 ) {
     val label = entry.appLabel.ifBlank { entry.packageName }
-    // With "hide content" on, the first tap reveals the row and the next one opens it.
-    var revealed by rememberSaveable(entry.id) { mutableStateOf(false) }
-    val hidden = hideContent && !revealed
-    Row(
-        modifier = Modifier
+    // With "hide content" on, content shows only while the row is expanded.
+    val hidden = hideContent && !expanded
+    val background = if (expanded) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent
+    Column(
+        modifier = modifier
             .fillMaxWidth()
+            .background(background)
             .combinedClickable(
-                onClickLabel = if (hidden) "Show content" else "Open",
-                onLongClickLabel = "Show raw extras",
-                onLongClick = onShowExtras,
-                onClick = { if (hidden) revealed = true else onOpen() },
+                onClickLabel = if (expanded) "Collapse" else "Expand",
+                onLongClickLabel = "Show detail",
+                onLongClick = { actions.onShowDetail(entry) },
+                onClick = onToggle,
             )
-            .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-        verticalAlignment = Alignment.Top,
+            .animateContentSize()
+            .padding(start = 16.dp, top = 12.dp, bottom = if (expanded) 4.dp else 12.dp, end = 16.dp),
     ) {
-        AppIcon(iconPath = entry.iconPath, packageName = entry.packageName, label = label)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(
-                    text = " · " + formatPostTime(entry.postTime),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                entry.lastOpenStrategy?.let {
-                    Spacer(Modifier.width(8.dp))
-                    OpenStrategyBadge(it)
+        Row(verticalAlignment = Alignment.Top) {
+            AppIcon(iconPath = entry.iconPath, packageName = entry.packageName, label = label)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        text = " · " + formatPostTime(entry.postTime),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    entry.lastOpenStrategy?.let {
+                        Spacer(Modifier.width(8.dp))
+                        OpenStrategyBadge(it)
+                    }
+                    if (entry.isFavorite) {
+                        Spacer(Modifier.width(6.dp))
+                        SmallIcon(R.drawable.ic_action_star, tint = MaterialTheme.colorScheme.primary, description = "Starred")
+                    }
+                }
+                if (hidden) {
+                    Text(
+                        text = "Content hidden. Tap to show.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                } else {
+                    RowContent(entry, expanded)
+                }
+                if (expanded && folderName != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        SmallIcon(R.drawable.ic_action_folder, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            folderName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
-            if (hidden) {
-                Text(
-                    text = "Content hidden. Tap to show.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            } else entry.title?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (entry.isRead) FontWeight.Normal else FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (!hidden) (entry.text ?: entry.bigText)?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
-        if (!hidden) TextButton(onClick = onShowExtras) { Text("Extras") }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            ActionRow(entry, onMove, actions)
+        }
+    }
+}
+
+/** Title and text: a short preview when collapsed, more of it when expanded. */
+@Composable
+private fun RowContent(entry: NotificationEntity, expanded: Boolean) {
+    entry.title?.takeIf { it.isNotBlank() }?.let {
+        Text(
+            text = it,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (entry.isRead) FontWeight.Normal else FontWeight.SemiBold,
+            maxLines = if (expanded) 3 else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    val body = if (expanded) entry.bigText ?: entry.text else entry.text ?: entry.bigText
+    val messages = if (expanded) remember(entry.messagesJson) { recentMessages(entry.messagesJson) } else emptyList()
+    if (messages.isNotEmpty()) {
+        messages.forEach { (sender, text) ->
+            Text(
+                text = if (sender.isNullOrBlank()) text else "$sender: $text",
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        body?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (expanded) EXPANDED_TEXT_LINES else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (expanded) {
+        entry.subText?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(entry: NotificationEntity, onMove: () -> Unit, actions: HistoryActions) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 44.dp, top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        ActionIcon(R.drawable.ic_action_open, "Open in app") { actions.onOpen(entry) }
+        if (entry.isFavorite) {
+            ActionIcon(R.drawable.ic_action_star, "Unstar", tint = MaterialTheme.colorScheme.primary) {
+                actions.onSetStarred(entry, false)
+            }
+        } else {
+            ActionIcon(R.drawable.ic_action_star_border, "Star") { actions.onSetStarred(entry, true) }
+        }
+        ActionIcon(R.drawable.ic_action_folder, "Move to folder", onClick = onMove)
+        ActionIcon(R.drawable.ic_action_detail, "Detail") { actions.onShowDetail(entry) }
+        ActionIcon(R.drawable.ic_action_delete, "Remove") { actions.onRemove(entry) }
+    }
+}
+
+@Composable
+private fun ActionIcon(
+    icon: Int,
+    description: String,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        Icon(painterResource(icon), contentDescription = description, tint = tint)
+    }
+}
+
+@Composable
+private fun SmallIcon(icon: Int, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, description: String? = null) {
+    Icon(painterResource(icon), contentDescription = description, tint = tint, modifier = Modifier.size(16.dp))
+}
+
+private const val EXPANDED_TEXT_LINES = 8
+private const val EXPANDED_MESSAGES = 4
+
+/** The last few MessagingStyle messages as (sender, text), oldest first, or empty if none. */
+private fun recentMessages(messagesJson: String?): List<Pair<String?, String>> {
+    if (messagesJson.isNullOrBlank()) return emptyList()
+    return try {
+        val array = JSONArray(messagesJson)
+        (0 until array.length())
+            .mapNotNull { i ->
+                val message = array.optJSONObject(i) ?: return@mapNotNull null
+                val text = message.optString("text").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                message.optString("sender").takeIf { it.isNotBlank() && it != "null" } to text
+            }
+            .takeLast(EXPANDED_MESSAGES)
+    } catch (e: JSONException) {
+        emptyList()
     }
 }
 

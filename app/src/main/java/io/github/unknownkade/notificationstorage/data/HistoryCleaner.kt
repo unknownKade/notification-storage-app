@@ -3,6 +3,7 @@ package io.github.unknownkade.notificationstorage.data
 import android.util.Log
 import io.github.unknownkade.notificationstorage.capture.IconStore
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
+import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
 import io.github.unknownkade.notificationstorage.data.settings.CaptureSettingsRepository
 import io.github.unknownkade.notificationstorage.di.ApplicationScope
 import javax.inject.Inject
@@ -43,6 +44,17 @@ class HistoryCleaner @Inject constructor(
         val icons = dao.allIconPaths()
         dao.deleteAll().also { icons.forEach(iconStore::delete) }
     }
+
+    /**
+     * Removes one entry but keeps its icon file, so [restore] can bring it back. Call
+     * [discardIcon] once the removal is final.
+     */
+    suspend fun deleteEntry(id: Long): Boolean = locked { dao.deleteById(id) > 0 }
+
+    /** Puts back an entry removed by [deleteEntry], with the same id. */
+    suspend fun restore(entry: NotificationEntity) = locked { dao.insert(entry) }
+
+    fun discardIcon(path: String?) = iconStore.delete(path)
 
     /** Applies the auto-delete setting now. */
     suspend fun applyRetention(now: Long = System.currentTimeMillis()): Int {
