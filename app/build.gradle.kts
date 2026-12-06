@@ -8,7 +8,12 @@ plugins {
 
 android {
     namespace = "io.github.unknownkade.notificationstorage"
-    compileSdk = 37
+    // Compose 1.13 needs the Android 17 minor SDK release (37.1) to compile against.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.unknownkade.notificationstorage"
