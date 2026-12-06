@@ -4,6 +4,9 @@ import android.content.Context
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.unknownkade.notificationstorage.data.HistoryCleaner
+import io.github.unknownkade.notificationstorage.data.apps.AppCategoryResolver
+import io.github.unknownkade.notificationstorage.data.apps.TrackingPolicy
 import io.github.unknownkade.notificationstorage.data.db.AppRuleDao
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
 import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
@@ -31,6 +34,8 @@ class NotificationRecorder @Inject constructor(
     private val iconStore: IconStore,
     private val notificationDao: NotificationDao,
     private val appRuleDao: AppRuleDao,
+    private val categories: AppCategoryResolver,
+    private val cleaner: HistoryCleaner,
 ) {
     private val serial = Dispatchers.IO.limitedParallelism(1)
 
@@ -50,7 +55,8 @@ class NotificationRecorder @Inject constructor(
         if (sbn.packageName == context.packageName) return
 
         val rule = appRuleDao.get(sbn.packageName)
-        if (rule?.excluded == true) return
+        val category = categories.categoryOf(sbn.packageName)
+        if (!TrackingPolicy.isTracked(category, current.trackedCategories, rule?.tracked)) return
         val ignoreOngoing = rule?.ignoreOngoing ?: current.ignoreOngoing
         StatusFilter.skipReason(StatusSignals.from(sbn), ignoreOngoing)?.let { reason ->
             if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "Skipped ${sbn.key}: $reason")
@@ -80,6 +86,7 @@ class NotificationRecorder @Inject constructor(
             }
             SaveDecision.Skip -> Unit
         }
+        cleaner.applyRetentionIfDue()
     }
 
     private fun iconName(captured: CapturedNotification): String =
