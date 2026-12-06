@@ -1,0 +1,107 @@
+package io.github.unknownkade.notificationstorage.capture
+
+import android.app.Notification
+import android.content.Context
+import android.service.notification.StatusBarNotification
+import android.util.Log
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.unknownkade.notificationstorage.data.db.AppRuleDao
+import io.github.unknownkade.notificationstorage.data.db.NotificationDao
+import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
+import io.github.unknownkade.notificationstorage.data.settings.CaptureSettingsRepository
+import io.github.unknownkade.notificationstorage.di.ApplicationScope
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * Applies the capture rules to posted notifications and stores them.
+ *
+ * [enqueue] returns at once, so `onNotificationPosted` stays fast. The work runs one item at a
+ * time off the main thread, which keeps dedupe correct when an app posts several updates of the
+ * same notification in a burst.
+ */
+@Singleton
+class NotificationRecorder @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @ApplicationScope private val scope: CoroutineScope,
+    private val settings: CaptureSettingsRepository,
+    private val parser: NotificationParser,
+    private val iconStore: IconStore,
+    private val notificationDao: NotificationDao,
+    private val appRuleDao: AppRuleDao,
+) {
+    private val serial = Dispatchers.IO.limitedParallelism(1)
+
+    fun enqueue(sbn: StatusBarNotification) {
+        scope.launch(serial) {
+            try {
+                record(sbn)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to record ${sbn.key}", e)
+            }
+        }
+    }
+
+    private suspend fun record(sbn: StatusBarNotification) {
+        val current = settings.current()
+        if (!current.captureEnabled) return
+        if (sbn.packageName == context.packageName) return
+
+        val rule = appRuleDao.get(sbn.packageName)
+        if (rule?.excluded == true) return
+        val ignoreOngoing = rule?.ignoreOngoing ?: current.ignoreOngoing
+        if (ignoreOngoing && sbn.notification.flags and Notification.FLAG_ONGOING_EVENT != 0) return
+
+        val captured = parser.parse(sbn)
+        val latest = notificationDao.latestForKey(captured.sbnKey)
+        val decision = DedupePolicy.decide(
+            latestId = latest?.id,
+            latestHash = latest?.contentHash,
+            newHash = captured.contentHash,
+            keepAllUpdates = current.keepAllUpdates,
+        )
+        if (decision == SaveDecision.Skip) return
+
+        val iconPath = captured.icon?.let { iconStore.save(it, iconName(captured)) }
+        val entity = captured.toEntity(iconPath)
+        when (decision) {
+            SaveDecision.Insert -> notificationDao.insert(entity)
+            is SaveDecision.Replace -> {
+                // A new version is unread again, but stays a favorite if it was one.
+                notificationDao.update(
+                    entity.copy(id = decision.id, isFavorite = latest?.isFavorite ?: false),
+                )
+                if (latest?.iconPath != iconPath) iconStore.delete(latest?.iconPath)
+            }
+            SaveDecision.Skip -> Unit
+        }
+    }
+
+    private fun iconName(captured: CapturedNotification): String =
+        ContentHash.of(captured.sbnKey, captured.postTime.toString(), captured.contentHash, null, null)
+            .take(32)
+
+    private fun CapturedNotification.toEntity(iconPath: String?) = NotificationEntity(
+        sbnKey = sbnKey,
+        packageName = packageName,
+        appLabel = appLabel,
+        title = title,
+        text = text,
+        bigText = bigText,
+        subText = subText,
+        messagesJson = messagesJson,
+        postTime = postTime,
+        channelId = channelId,
+        category = category,
+        rawExtrasJson = rawExtrasJson,
+        iconPath = iconPath,
+        contentHash = contentHash,
+    )
+
+    private companion object {
+        const val TAG = "NotificationRecorder"
+    }
+}

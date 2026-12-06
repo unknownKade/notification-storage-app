@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Notification Storage</string>
+    <string name="listener_service_label">Notification Storage capture</string>
+</resources>
