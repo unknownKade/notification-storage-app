@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Every run gets a higher version code, so each APK installs as an update over the last.
+      VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -15,13 +18,41 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+
+      # Sign with one fixed key so new APKs can update the installed app without an uninstall
+      # (which would delete every stored notification). The key lives in two repository secrets:
+      # SIGNING_KEYSTORE_BASE64 (the PKCS12 keystore, base64) and SIGNING_PASSWORD.
+      - name: Set up fixed signing key
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE_BASE64" ] || [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::warning::Signing secrets are not set, so this APK uses a throwaway debug key and can't update an installed build."
+            exit 0
+          fi
+          echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/signing.p12" >> "$GITHUB_ENV"
+          echo "SIGNING_PASSWORD=$SIGNING_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Read version
+        id: version
+        run: echo "name=$(grep '^appVersionName=' gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+
       - name: Build and run unit tests
         run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
       - name: Lint
         run: ./gradlew --no-daemon lintDebug
         continue-on-error: true
+
+      - name: Name the APK after its version
+        id: apk
+        run: |
+          name="notification-storage-${{ steps.version.outputs.name }}-build${{ github.run_number }}"
+          cp app/build/outputs/apk/debug/app-debug.apk "$name.apk"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.name }}.apk
