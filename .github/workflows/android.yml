@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       # Every run gets a higher version code, so each APK installs as an update over the last.
       VERSION_CODE: ${{ github.run_number }}
@@ -56,3 +58,26 @@ jobs:
         with:
           name: ${{ steps.apk.outputs.name }}
           path: ${{ steps.apk.outputs.name }}.apk
+
+      # Keep a private draft release named "Latest build" holding the newest fixed-key APK. Drafts
+      # are visible only to people with write access, and its download is easier to reach than
+      # an artifact zip.
+      - name: Update the "Latest build" draft release
+        if: github.event_name == 'push' && env.SIGNING_KEYSTORE_PATH != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          APK: ${{ steps.apk.outputs.name }}.apk
+        run: |
+          body="Version ${{ steps.version.outputs.name }} (build ${{ github.run_number }}) from ${{ github.ref_name }} at ${GITHUB_SHA::7}. Signed with the fixed key, so it installs as an update."
+          rel=$(gh api "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft and .name == "Latest build") | .id' | head -n1)
+          if [ -z "$rel" ]; then
+            rel=$(gh api "repos/$REPO/releases" -f tag_name=latest-build -f name="Latest build" -F draft=true -f target_commitish="$GITHUB_SHA" -f body="$body" --jq .id)
+          else
+            gh api -X PATCH "repos/$REPO/releases/$rel" -f target_commitish="$GITHUB_SHA" -f body="$body" > /dev/null
+            for asset in $(gh api "repos/$REPO/releases/$rel/assets" --jq '.[].id'); do
+              gh api -X DELETE "repos/$REPO/releases/assets/$asset"
+            done
+          fi
+          gh api "https://uploads.github.com/repos/$REPO/releases/$rel/assets?name=$APK" \
+            -H "Content-Type: application/vnd.android.package-archive" --input "$APK" --jq .browser_download_url
