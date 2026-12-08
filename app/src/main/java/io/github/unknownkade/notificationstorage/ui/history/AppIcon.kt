@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +37,7 @@ fun AppIcon(
     label: String,
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
+    shape: Shape = CircleShape,
 ) {
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
@@ -57,13 +59,13 @@ fun AppIcon(
         Image(
             bitmap = image,
             contentDescription = label,
-            modifier = modifier.size(size).clip(CircleShape),
+            modifier = modifier.size(size).clip(shape),
         )
     } else {
         Box(
             modifier = modifier
                 .size(size)
-                .clip(CircleShape)
+                .clip(shape)
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {

@@ -40,7 +40,21 @@ data class CaptureSettings(
     val cacheDays: Int = DEFAULT_CACHE_DAYS,
     /** Light, dark, or following the system. */
     val themeMode: ThemeMode = ThemeMode.AUTO,
+    /** The color palette, used in both light and dark. */
+    val palette: ColorPalette = ColorPalette.CLASSIC,
+    /** History cards show one line until grown. */
+    val conciseCards: Boolean = true,
+    /** Every stack of same-app notifications starts unfolded. */
+    val unfoldAll: Boolean = false,
 )
+
+/** The color palettes offered in Settings; each has light and dark versions. */
+enum class ColorPalette(val label: String) {
+    CLASSIC("Classic"),
+    DUSK("Dusk"),
+    LAGOON("Lagoon"),
+    EMBER("Ember"),
+}
 
 /** The app's color theme. */
 enum class ThemeMode(val label: String) {
@@ -76,6 +90,11 @@ class CaptureSettingsRepository @Inject constructor(
                 themeMode = prefs[THEME_MODE]
                     ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
                     ?: ThemeMode.AUTO,
+                palette = prefs[PALETTE]
+                    ?.let { name -> ColorPalette.entries.firstOrNull { it.name == name } }
+                    ?: ColorPalette.CLASSIC,
+                conciseCards = prefs[CONCISE_CARDS] ?: true,
+                unfoldAll = prefs[UNFOLD_ALL] ?: false,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -97,6 +116,12 @@ class CaptureSettingsRepository @Inject constructor(
 
     suspend fun setThemeMode(mode: ThemeMode) = dataStore.edit { it[THEME_MODE] = mode.name }
 
+    suspend fun setPalette(palette: ColorPalette) = dataStore.edit { it[PALETTE] = palette.name }
+
+    suspend fun setConciseCards(concise: Boolean) = dataStore.edit { it[CONCISE_CARDS] = concise }
+
+    suspend fun setUnfoldAll(unfold: Boolean) = dataStore.edit { it[UNFOLD_ALL] = unfold }
+
     /** Stores only types switched away from their default; see [AppCategory.tracked]. */
     suspend fun setCategoryTracked(category: AppCategory, tracked: Boolean) = dataStore.edit { prefs ->
         val toggled = prefs[TOGGLED_CATEGORIES].orEmpty().toMutableSet()
@@ -113,5 +138,8 @@ class CaptureSettingsRepository @Inject constructor(
         val HIDE_CONTENT = booleanPreferencesKey("hide_content")
         val CACHE_DAYS = intPreferencesKey("cache_days")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val PALETTE = stringPreferencesKey("color_palette")
+        val CONCISE_CARDS = booleanPreferencesKey("concise_cards")
+        val UNFOLD_ALL = booleanPreferencesKey("unfold_all")
     }
 }

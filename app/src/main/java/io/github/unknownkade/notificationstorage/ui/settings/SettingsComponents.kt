@@ -10,25 +10,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.unknownkade.notificationstorage.R
+import io.github.unknownkade.notificationstorage.ui.components.BoxIconButton
+import io.github.unknownkade.notificationstorage.ui.components.LineIcon
+import io.github.unknownkade.notificationstorage.ui.components.PillSwitch
+import io.github.unknownkade.notificationstorage.ui.theme.appColors
 
 /** A screen title with a back button. */
 @Composable
 internal fun SettingsTopBar(title: String, onBack: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
     ) {
-        TextButton(onClick = onBack) { Text("Back") }
-        Spacer(Modifier.width(4.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        BoxIconButton(R.drawable.ic_line_back, "Back", onBack, size = 44.dp)
+        Text(title, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, color = appColors.on)
     }
 }
 
@@ -73,7 +79,7 @@ internal fun SwitchRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        PillSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -88,7 +94,7 @@ internal fun LinkRow(title: String, summary: String?, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         RowText(title, summary, Modifier.weight(1f))
-        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LineIcon(R.drawable.ic_line_chevron_right, tint = appColors.variant)
     }
 }
 

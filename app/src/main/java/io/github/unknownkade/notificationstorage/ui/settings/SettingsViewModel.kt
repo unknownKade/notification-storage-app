@@ -10,6 +10,7 @@ import io.github.unknownkade.notificationstorage.data.StorageUsage
 import io.github.unknownkade.notificationstorage.data.db.CacheStats
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
 import io.github.unknownkade.notificationstorage.data.settings.CaptureSettings
+import io.github.unknownkade.notificationstorage.data.settings.ColorPalette
 import io.github.unknownkade.notificationstorage.data.settings.CaptureSettingsRepository
 import io.github.unknownkade.notificationstorage.data.settings.ThemeMode
 import javax.inject.Inject
@@ -82,6 +83,12 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setThemeMode(mode: ThemeMode) = update { repository.setThemeMode(mode) }
+
+    fun setPalette(palette: ColorPalette) = update { repository.setPalette(palette) }
+
+    fun setConciseCards(concise: Boolean) = update { repository.setConciseCards(concise) }
+
+    fun setUnfoldAll(unfold: Boolean) = update { repository.setUnfoldAll(unfold) }
 
     fun emptyCache() = update {
         cleaner.emptyCache()
