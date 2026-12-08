@@ -46,6 +46,15 @@ data class CaptureSettings(
     val conciseCards: Boolean = true,
     /** Every stack of same-app notifications starts unfolded. */
     val unfoldAll: Boolean = false,
+    /**
+     * Remove saved notifications from the system notification shade a few seconds after they're
+     * saved. Off by default.
+     */
+    val clearFromShade: Boolean = false,
+    /** App types whose saved notifications are cleared from the shade. Each app can override its type. */
+    val clearCategories: Set<AppCategory> = AppCategory.entries.toSet(),
+    /** Deleting an entry from the history also removes it from the notification shade, if it's still there. */
+    val deleteClearsShade: Boolean = false,
 )
 
 /** The color palettes offered in Settings; each has light and dark versions. */
@@ -95,6 +104,11 @@ class CaptureSettingsRepository @Inject constructor(
                     ?: ColorPalette.CLASSIC,
                 conciseCards = prefs[CONCISE_CARDS] ?: true,
                 unfoldAll = prefs[UNFOLD_ALL] ?: false,
+                clearFromShade = prefs[CLEAR_FROM_SHADE] ?: false,
+                clearCategories = AppCategory.entries.filter {
+                    it.name !in prefs[NO_CLEAR_CATEGORIES].orEmpty()
+                }.toSet(),
+                deleteClearsShade = prefs[DELETE_CLEARS_SHADE] ?: false,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -122,6 +136,17 @@ class CaptureSettingsRepository @Inject constructor(
 
     suspend fun setUnfoldAll(unfold: Boolean) = dataStore.edit { it[UNFOLD_ALL] = unfold }
 
+    suspend fun setClearFromShade(clear: Boolean) = dataStore.edit { it[CLEAR_FROM_SHADE] = clear }
+
+    suspend fun setDeleteClearsShade(clear: Boolean) = dataStore.edit { it[DELETE_CLEARS_SHADE] = clear }
+
+    /** Stores the types left out, so a type added later starts out cleared like the rest. */
+    suspend fun setCategoryCleared(category: AppCategory, clear: Boolean) = dataStore.edit { prefs ->
+        val excluded = prefs[NO_CLEAR_CATEGORIES].orEmpty().toMutableSet()
+        if (clear) excluded.remove(category.name) else excluded.add(category.name)
+        prefs[NO_CLEAR_CATEGORIES] = excluded
+    }
+
     /** Stores only types switched away from their default; see [AppCategory.tracked]. */
     suspend fun setCategoryTracked(category: AppCategory, tracked: Boolean) = dataStore.edit { prefs ->
         val toggled = prefs[TOGGLED_CATEGORIES].orEmpty().toMutableSet()
@@ -141,5 +166,8 @@ class CaptureSettingsRepository @Inject constructor(
         val PALETTE = stringPreferencesKey("color_palette")
         val CONCISE_CARDS = booleanPreferencesKey("concise_cards")
         val UNFOLD_ALL = booleanPreferencesKey("unfold_all")
+        val CLEAR_FROM_SHADE = booleanPreferencesKey("clear_from_shade")
+        val NO_CLEAR_CATEGORIES = stringSetPreferencesKey("no_clear_categories")
+        val DELETE_CLEARS_SHADE = booleanPreferencesKey("delete_clears_shade")
     }
 }

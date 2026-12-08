@@ -23,4 +23,11 @@ abstract class AppRuleDao {
         val existing = get(packageName)
         upsert(existing?.copy(tracked = tracked) ?: AppRuleEntity(packageName, tracked = tracked))
     }
+
+    /** Sets the app's clear-from-shade override (null follows its type), keeping its other rules. */
+    @Transaction
+    open suspend fun setClearFromShade(packageName: String, clear: Boolean?) {
+        val existing = get(packageName)
+        upsert(existing?.copy(clearFromShade = clear) ?: AppRuleEntity(packageName, clearFromShade = clear))
+    }
 }

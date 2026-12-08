@@ -15,10 +15,13 @@ class NotificationCaptureService : NotificationListenerService() {
 
     @Inject lateinit var recorder: NotificationRecorder
 
+    @Inject lateinit var shadeClearer: ShadeClearer
+
     @Inject lateinit var hooks: Set<@JvmSuppressWildcards NotificationListenerHook>
 
     override fun onListenerConnected() {
         ListenerConnectionState.set(true)
+        shadeClearer.attach(this)
         val active = try {
             activeNotifications ?: emptyArray()
         } catch (e: SecurityException) {
@@ -32,6 +35,12 @@ class NotificationCaptureService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         ListenerConnectionState.set(false)
+        shadeClearer.detach(this)
+    }
+
+    override fun onDestroy() {
+        shadeClearer.detach(this)
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {

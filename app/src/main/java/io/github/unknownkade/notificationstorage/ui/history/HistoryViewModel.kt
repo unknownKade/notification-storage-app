@@ -3,11 +3,13 @@ package io.github.unknownkade.notificationstorage.ui.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.unknownkade.notificationstorage.capture.ShadeClearer
 import io.github.unknownkade.notificationstorage.data.HistoryCleaner
 import io.github.unknownkade.notificationstorage.data.db.FolderDao
 import io.github.unknownkade.notificationstorage.data.db.FolderEntity
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
 import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
+import io.github.unknownkade.notificationstorage.data.settings.CaptureSettingsRepository
 import io.github.unknownkade.notificationstorage.open.NotificationOpener
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +43,8 @@ class HistoryViewModel @Inject constructor(
     private val folderDao: FolderDao,
     private val cleaner: HistoryCleaner,
     private val opener: NotificationOpener,
+    private val settings: CaptureSettingsRepository,
+    private val shadeClearer: ShadeClearer,
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -143,7 +147,12 @@ class HistoryViewModel @Inject constructor(
     /** Moves [entry] from the history to the cache. [undoRemove] brings it back. */
     fun remove(entry: NotificationEntity) {
         viewModelScope.launch {
-            if (cleaner.deleteEntry(entry.id)) _removed.emit(entry)
+            if (!cleaner.deleteEntry(entry.id)) return@launch
+            _removed.emit(entry)
+            // Only the newest entry for its key can be the one showing; older updates aren't.
+            if (settings.current().deleteClearsShade && dao.latestForKey(entry.sbnKey)?.id == entry.id) {
+                shadeClearer.clearDeleted(entry.sbnKey)
+            }
         }
     }
 

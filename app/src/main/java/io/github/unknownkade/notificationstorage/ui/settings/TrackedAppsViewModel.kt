@@ -3,16 +3,19 @@ package io.github.unknownkade.notificationstorage.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.unknownkade.notificationstorage.capture.NotificationRecorder
 import io.github.unknownkade.notificationstorage.data.HistoryCleaner
 import io.github.unknownkade.notificationstorage.data.apps.AppCategory
 import io.github.unknownkade.notificationstorage.data.apps.AppCategoryResolver
 import io.github.unknownkade.notificationstorage.data.apps.InstalledApp
 import io.github.unknownkade.notificationstorage.data.apps.InstalledApps
+import io.github.unknownkade.notificationstorage.data.apps.ShadeClearPolicy
 import io.github.unknownkade.notificationstorage.data.apps.TrackingPolicy
 import io.github.unknownkade.notificationstorage.data.db.AppCount
 import io.github.unknownkade.notificationstorage.data.db.AppRuleDao
 import io.github.unknownkade.notificationstorage.data.db.AppRuleEntity
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
+import io.github.unknownkade.notificationstorage.data.settings.CaptureSettings
 import io.github.unknownkade.notificationstorage.data.settings.CaptureSettingsRepository
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +38,10 @@ data class TrackedApp(
     /** The app's own choice, or null when it follows its type. */
     val override: Boolean?,
     val tracked: Boolean,
+    /** The app's own clear-from-shade choice, or null when it follows its type. */
+    val clearOverride: Boolean? = null,
+    /** Whether its saved notifications are cleared from the shade (when that setting is on). */
+    val clear: Boolean = false,
 )
 
 data class CategoryRow(
@@ -43,6 +50,8 @@ data class CategoryRow(
     val appCount: Int,
     /** The type's apps, most stored first, for the icon stack. */
     val apps: List<TrackedApp> = emptyList(),
+    /** Whether the type's saved notifications are cleared from the shade. */
+    val clear: Boolean = true,
 )
 
 data class TrackedAppsState(
@@ -59,6 +68,7 @@ class TrackedAppsViewModel @Inject constructor(
     private val repository: CaptureSettingsRepository,
     private val appRuleDao: AppRuleDao,
     private val cleaner: HistoryCleaner,
+    private val recorder: NotificationRecorder,
     dao: NotificationDao,
 ) : ViewModel() {
 
@@ -74,7 +84,7 @@ class TrackedAppsViewModel @Inject constructor(
         repository.settings.filterNotNull(),
         _query,
     ) { installed, counts, rules, settings, query ->
-        val apps = buildApps(installed, counts, rules, settings.trackedCategories)
+        val apps = buildApps(installed, counts, rules, settings)
         TrackedAppsState(
             loading = false,
             categories = AppCategory.entries.map { category ->
@@ -84,6 +94,7 @@ class TrackedAppsViewModel @Inject constructor(
                     tracked = category in settings.trackedCategories,
                     appCount = inCategory.size,
                     apps = inCategory,
+                    clear = category in settings.clearCategories,
                 )
             },
             apps = apps.filter { it.matches(query) },
@@ -114,6 +125,21 @@ class TrackedAppsViewModel @Inject constructor(
         }
     }
 
+    fun setCategoryCleared(category: AppCategory, clear: Boolean) {
+        viewModelScope.launch {
+            repository.setCategoryCleared(category, clear)
+            if (clear) recorder.recheckShade()
+        }
+    }
+
+    fun setAppCleared(app: TrackedApp, clear: Boolean) {
+        viewModelScope.launch {
+            val categories = repository.current().clearCategories
+            appRuleDao.setClearFromShade(app.packageName, ShadeClearPolicy.overrideFor(clear, app.category, categories))
+            if (clear) recorder.recheckShade()
+        }
+    }
+
     fun deleteStored(app: TrackedApp) {
         viewModelScope.launch { cleaner.deleteApp(app.packageName) }
     }
@@ -123,11 +149,12 @@ class TrackedAppsViewModel @Inject constructor(
         installed: List<InstalledApp>,
         counts: List<AppCount>,
         rules: List<AppRuleEntity>,
-        trackedCategories: Set<AppCategory>,
+        settings: CaptureSettings,
     ): List<TrackedApp> {
         val labels = installed.associate { it.packageName to it.label }
         val countByPackage = counts.associateBy { it.packageName }
         val overrides = rules.filter { it.tracked != null }.associate { it.packageName to it.tracked }
+        val clearOverrides = rules.filter { it.clearFromShade != null }.associate { it.packageName to it.clearFromShade }
         val packages = labels.keys + countByPackage.keys + overrides.keys
         return packages.map { pkg ->
             val category = resolver.categoryOf(pkg)
@@ -141,7 +168,9 @@ class TrackedAppsViewModel @Inject constructor(
                 category = category,
                 storedCount = countByPackage[pkg]?.notificationCount ?: 0,
                 override = override,
-                tracked = TrackingPolicy.isTracked(category, trackedCategories, override),
+                tracked = TrackingPolicy.isTracked(category, settings.trackedCategories, override),
+                clearOverride = clearOverrides[pkg],
+                clear = ShadeClearPolicy.appliesTo(category, settings.clearCategories, clearOverrides[pkg]),
             )
         }.sortedWith(
             compareBy<TrackedApp> { it.category.ordinal }
