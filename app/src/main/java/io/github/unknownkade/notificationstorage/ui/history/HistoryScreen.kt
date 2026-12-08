@@ -499,9 +499,38 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier
                     }
                     field()
                 }
+                ClearButton(visible = query.isNotEmpty()) { onQueryChange("") }
             }
         },
     )
+}
+
+/** A small round × that clears the search; it pops in once there's text. */
+@Composable
+private fun ClearButton(visible: Boolean, onClick: () -> Unit) {
+    val colors = appColors
+    val scale by animateFloatAsState(
+        if (visible) 1f else 0.4f,
+        spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+        label = "clearScale",
+    )
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(180), label = "clearAlpha")
+    if (!visible && alpha == 0f) return
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(22.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+            }
+            .background(colors.variant, androidx.compose.foundation.shape.CircleShape)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(enabled = visible, role = Role.Button, onClickLabel = "Clear search", onClick = onClick),
+    ) {
+        LineIcon(R.drawable.ic_line_close, size = 12.dp, tint = colors.card)
+    }
 }
 
 /** All, Starred, then each folder, with the filter button at the end. */
@@ -545,9 +574,9 @@ private fun ChipRow(
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = appColors
     val shape = RoundedCornerShape(12.dp)
-    val background by animateColorAsState(if (selected) colors.on else colors.card, tween(260), label = "chipBg")
-    val content by animateColorAsState(if (selected) colors.bg else colors.on, tween(260), label = "chipFg")
-    val border by animateColorAsState(if (selected) colors.on else colors.line, tween(260), label = "chipBorder")
+    val background by animateColorAsState(if (selected) colors.selection else colors.card, tween(260), label = "chipBg")
+    val content by animateColorAsState(if (selected) colors.onSelection else colors.on, tween(260), label = "chipFg")
+    val border by animateColorAsState(if (selected) colors.selection else colors.line, tween(260), label = "chipBorder")
     val scale by animateFloatAsState(
         if (selected) 1.03f else 1f,
         spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),

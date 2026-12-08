@@ -403,7 +403,6 @@ private fun ConciseRow(entry: NotificationEntity, hideContent: Boolean, picture:
         modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
     ) {
         AppIcon(iconPath = null, packageName = entry.packageName, label = label, size = 28.dp, shape = RoundedCornerShape(9.dp))
-        if (picture != null) NotificationPicture(picture, grown = false, size = 24.dp)
         Text(
             text = buildAnnotatedString {
                 val title = entry.title?.takeIf { it.isNotBlank() } ?: label
@@ -418,6 +417,7 @@ private fun ConciseRow(entry: NotificationEntity, hideContent: Boolean, picture:
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (picture != null) NotificationPicture(picture, grown = false, size = 24.dp)
         if (unread || dotAlpha > 0f) Box(
             Modifier
                 .size(8.dp)
@@ -426,7 +426,7 @@ private fun ConciseRow(entry: NotificationEntity, hideContent: Boolean, picture:
                     scaleY = dotScale
                     alpha = dotAlpha
                 }
-                .background(colors.accent, CircleShape),
+                .background(colors.mark, CircleShape),
         )
         Text(
             shortTimeLabel(entry.postTime, System.currentTimeMillis()),
@@ -486,9 +486,9 @@ private fun FullContent(
                     "New",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.onAccentContainer,
+                    color = colors.onBadge,
                     modifier = Modifier
-                        .background(colors.accentContainer, RoundedCornerShape(6.dp))
+                        .background(colors.badge, RoundedCornerShape(6.dp))
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
@@ -499,9 +499,8 @@ private fun FullContent(
         if (hideContent) {
             Text("Content hidden. Tap to show.", fontSize = 14.sp, lineHeight = 20.sp, color = colors.variant, maxLines = 1)
         } else {
-            // The notification's own picture sits left of the message, and grows with the card.
+            // The notification's own picture sits right of the message, and grows with the card.
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (picture != null) NotificationPicture(picture, grown = expanded, size = 46.dp, modifier = Modifier.padding(top = 2.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     entry.title?.takeIf { it.isNotBlank() }?.let {
                         Text(
@@ -517,6 +516,7 @@ private fun FullContent(
                     }
                     CardBody(entry, expanded)
                 }
+                if (picture != null) NotificationPicture(picture, grown = expanded, size = 44.dp, modifier = Modifier.padding(top = 2.dp))
             }
         }
         Row(
@@ -532,8 +532,8 @@ private fun FullContent(
 
 /**
  * The notification's picture. Square ones (contact photos, avatars) are circles; others are
- * photos in a rounded box. At [size] normally; [grown], an avatar is a 64dp circle and a
- * photo about 132×100.
+ * photos in a rounded box. [size] square normally (photos a little bigger); [grown], an
+ * avatar is a 64dp circle and a photo 132×100.
  */
 @Composable
 private fun NotificationPicture(picture: ImageBitmap, grown: Boolean, size: Dp, modifier: Modifier = Modifier) {
@@ -543,7 +543,8 @@ private fun NotificationPicture(picture: ImageBitmap, grown: Boolean, size: Dp, 
         avatar && grown -> 64.dp to 64.dp
         avatar -> size to size
         grown -> 132.dp to 100.dp
-        else -> size * 4f / 3f to size
+        size > 24.dp -> size + 4.dp to size + 4.dp
+        else -> size to size
     }
     Image(
         bitmap = picture,
@@ -551,7 +552,7 @@ private fun NotificationPicture(picture: ImageBitmap, grown: Boolean, size: Dp, 
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(width, height)
-            .clip(if (avatar) CircleShape else RoundedCornerShape(if (grown) 12.dp else 6.dp)),
+            .clip(if (avatar) CircleShape else RoundedCornerShape(if (grown) 14.dp else if (size > 24.dp) 10.dp else 6.dp)),
     )
 }
 
@@ -644,7 +645,7 @@ private fun StarButton(starred: Boolean, onClick: () -> Unit) {
         Icon(
             painterResource(if (starred) R.drawable.ic_line_star_filled else R.drawable.ic_line_star),
             contentDescription = null,
-            tint = if (starred) colors.accent else colors.variant,
+            tint = if (starred) colors.mark else colors.variant,
             modifier = Modifier
                 .size(18.dp)
                 .graphicsLayer {

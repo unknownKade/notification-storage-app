@@ -65,9 +65,9 @@ fun BoxIconButton(
     badge: Boolean = false,
 ) {
     val colors = appColors
-    val background by animateColorAsState(if (selected) colors.on else colors.card, tween(260), label = "iconButtonBg")
-    val content by animateColorAsState(if (selected) colors.bg else colors.on, tween(260), label = "iconButtonFg")
-    val border by animateColorAsState(if (selected) colors.on else colors.line, tween(260), label = "iconButtonBorder")
+    val background by animateColorAsState(if (selected) colors.selection else colors.card, tween(260), label = "iconButtonBg")
+    val content by animateColorAsState(if (selected) colors.onSelection else colors.on, tween(260), label = "iconButtonFg")
+    val border by animateColorAsState(if (selected) colors.selection else colors.line, tween(260), label = "iconButtonBorder")
     val shape = RoundedCornerShape(if (size >= 44.dp) 14.dp else 12.dp)
     Box(
         contentAlignment = Alignment.Center,
@@ -163,12 +163,12 @@ fun SegmentedControl(
                     .offset(x = indicatorX)
                     .width(segment)
                     .fillMaxHeight()
-                    .background(colors.on, RoundedCornerShape(10.dp)),
+                    .background(colors.selection, RoundedCornerShape(10.dp)),
             )
             Row(Modifier.fillMaxSize()) {
                 options.forEachIndexed { index, label ->
                     val isSelected = index == selected
-                    val textColor by animateColorAsState(if (isSelected) colors.bg else colors.on, tween(300), label = "segmentText")
+                    val textColor by animateColorAsState(if (isSelected) colors.onSelection else colors.on, tween(300), label = "segmentText")
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
