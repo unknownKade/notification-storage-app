@@ -55,6 +55,7 @@ import io.github.unknownkade.notificationstorage.data.settings.CaptureSettings
 import io.github.unknownkade.notificationstorage.data.settings.ColorPalette
 import io.github.unknownkade.notificationstorage.data.settings.RETENTION_OPTIONS
 import io.github.unknownkade.notificationstorage.data.settings.ThemeMode
+import io.github.unknownkade.notificationstorage.feedback.sendFeedback
 import io.github.unknownkade.notificationstorage.ui.components.LineIcon
 import io.github.unknownkade.notificationstorage.ui.components.PillSwitch
 import io.github.unknownkade.notificationstorage.ui.components.SegmentedControl
@@ -180,10 +181,21 @@ fun SettingsScreen(
                 }
             }
 
-            SurfaceCard {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    CardHeading("About")
-                    Text("Version ${appVersion()}", fontSize = 13.sp, color = appColors.variant)
+            SurfaceCard(padding = 0.dp) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+                    ) {
+                        CardHeading("About")
+                        Text("Version ${appVersion()}", fontSize = 13.sp, color = appColors.variant)
+                    }
+                    val context = LocalContext.current
+                    LinkRow(
+                        title = "Send feedback",
+                        summary = "Email us. Your app version and build are filled in.",
+                        onClick = { sendFeedback(context) },
+                    )
                 }
             }
         }
