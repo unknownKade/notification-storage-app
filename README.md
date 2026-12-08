@@ -36,21 +36,27 @@ skipped too, unless the "ignore ongoing" setting is turned off.
 
 ## Settings
 
-Open **Settings** from the history list.
+Open **Settings** from the history list. Cards, in order:
 
-- **Status:** notification access and battery optimization, each with a shortcut to fix it.
-- **Save notifications:** pauses saving without removing notification access.
-- **Tracked apps:** turn whole app types on or off (Messaging & calls, Email, Social,
-  Shopping, Finance & security, News, Games, Media, Productivity, Travel & maps, System,
-  Other), then set single apps either way. Each app shows how many notifications are stored
-  and can have its history deleted. Finance & security (banking, payments, authenticators,
-  password managers) starts off. An app's type comes from a list of well-known apps, then
-  words in its package name, then the category it declares, then whether it's a system app.
-- **Skip ongoing notifications** and **Keep every update.**
-- **Hide content in the list:** rows show only the app and time; the first tap shows the
-  content, the next one opens it.
-- **Storage:** count, auto-delete after 7, 30 or 90 days (favorites are kept), delete all.
+- **Tracked apps:** a link to the Tracked apps screen. There, turn whole app types on or off
+  (Messaging & calls, Email, Social, Shopping, Finance & security, News, Games, Media,
+  Productivity, Travel & maps, System, Other), then set single apps either way. Turning an app
+  or type off stops saving it and hides its stored notifications from the history right away;
+  turning it back on shows them again. Each app and each type shows how many notifications are
+  stored and has **Delete stored**, which moves them to the cache (a soft delete). Finance &
+  security (banking, payments, authenticators, password managers) starts off. An app's type
+  comes from a list of well-known apps, then words in its package name, then the category it
+  declares, then whether it's a system app.
+- **Saving options:** **Save notifications** (pauses saving without removing notification
+  access), **Skip ongoing notifications**, **Keep every update** and **Hide content in the
+  list** (rows show only the app and time until a card is opened).
+- **Storage:** size, auto-delete after 7, 30 or 90 days (favorites are kept), delete all.
   Auto-delete runs when the app starts and at most every 6 hours while notifications arrive.
+- **Theme** and **Colors.**
+- **Permissions:** notification access and battery optimization, each with a shortcut to fix it.
+- **About:** the version.
+- **Advanced:** **Developer mode** shows each card's raw details, and the advanced settings
+  (cache retention and Empty cache) appear under this card.
 
 ## Using the history list
 

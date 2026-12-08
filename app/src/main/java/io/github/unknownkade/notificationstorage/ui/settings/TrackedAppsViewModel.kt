@@ -43,7 +43,10 @@ data class CategoryRow(
     val appCount: Int,
     /** The type's apps, most stored first, for the icon stack. */
     val apps: List<TrackedApp> = emptyList(),
-)
+) {
+    /** Stored notifications from all of the type's apps, hidden ones included. */
+    val storedCount: Int get() = apps.sumOf { it.storedCount }
+}
 
 data class TrackedAppsState(
     val loading: Boolean = true,
@@ -114,8 +117,15 @@ class TrackedAppsViewModel @Inject constructor(
         }
     }
 
+    /** Moves the app's stored notifications to the cache. */
     fun deleteStored(app: TrackedApp) {
-        viewModelScope.launch { cleaner.deleteApp(app.packageName) }
+        viewModelScope.launch { cleaner.deleteApps(listOf(app.packageName)) }
+    }
+
+    /** Moves the stored notifications of every app of the type to the cache. */
+    fun deleteStoredCategory(row: CategoryRow) {
+        val packages = row.apps.filter { it.storedCount > 0 }.map { it.packageName }
+        viewModelScope.launch { cleaner.deleteApps(packages) }
     }
 
     /** Installed apps, plus apps that have stored notifications or their own setting. */

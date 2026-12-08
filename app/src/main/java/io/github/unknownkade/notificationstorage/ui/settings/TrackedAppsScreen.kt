@@ -46,18 +46,21 @@ fun TrackedAppsScreen(
     onCategoryTrackedChange: (AppCategory, Boolean) -> Unit,
     onAppTrackedChange: (TrackedApp, Boolean) -> Unit,
     onDeleteStored: (TrackedApp) -> Unit,
+    onDeleteStoredCategory: (CategoryRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var pendingDelete by remember { mutableStateOf<TrackedApp?>(null) }
+    var pendingCategoryDelete by remember { mutableStateOf<CategoryRow?>(null) }
     val appsByCategory = state.apps.groupBy { it.category }
 
     LazyColumn(modifier = modifier.fillMaxSize()) {
         item(key = "top") { SettingsTopBar("Tracked apps", onBack) }
         item(key = "intro") {
             Text(
-                "Turn off an app type to stop saving notifications from every app of that type. " +
-                    "Below, each app can be turned on or off on its own. Changes apply to new " +
-                    "notifications; stored ones stay until you delete them.",
+                "Turn off an app type to stop saving notifications from every app of that type " +
+                    "and hide the ones already stored. Turn it back on to show them again. " +
+                    "Below, each app can be turned on or off on its own. Deleting moves stored " +
+                    "notifications to the cache.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -73,6 +76,11 @@ fun TrackedAppsScreen(
                 onCheckedChange = { onCategoryTrackedChange(row.category, it) },
                 below = if (row.apps.isEmpty()) null else ({ AppIconStack(row.apps) }),
             )
+            if (row.storedCount > 0) {
+                TextButton(onClick = { pendingCategoryDelete = row }, modifier = Modifier.padding(start = 8.dp)) {
+                    Text("Delete stored (${row.storedCount})", color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
 
         item(key = "apps-divider") { HorizontalDivider(Modifier.padding(top = 12.dp)) }
@@ -120,7 +128,7 @@ fun TrackedAppsScreen(
             text = {
                 Text(
                     "${app.storedCount} stored ${if (app.storedCount == 1) "notification" else "notifications"} " +
-                        "from ${app.label} will be deleted. This can't be undone.",
+                        "from ${app.label} will move to the cache.",
                 )
             },
             confirmButton = {
@@ -130,6 +138,27 @@ fun TrackedAppsScreen(
                 }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+        )
+    }
+
+    pendingCategoryDelete?.let { row ->
+        AlertDialog(
+            onDismissRequest = { pendingCategoryDelete = null },
+            title = { Text("Delete ${row.category.label} history?") },
+            text = {
+                val apps = row.apps.count { it.storedCount > 0 }
+                Text(
+                    "${row.storedCount} stored ${if (row.storedCount == 1) "notification" else "notifications"} " +
+                        "from ${if (apps == 1) "1 app" else "$apps apps"} of this type will move to the cache.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingCategoryDelete = null
+                    onDeleteStoredCategory(row)
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { pendingCategoryDelete = null }) { Text("Cancel") } },
         )
     }
 }

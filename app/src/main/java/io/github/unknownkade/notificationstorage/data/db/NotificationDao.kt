@@ -81,11 +81,12 @@ interface NotificationDao {
     @Query("DELETE FROM notifications WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
     suspend fun purgeDeletedBefore(cutoff: Long): Int
 
-    @Query("SELECT iconPath FROM notifications WHERE packageName = :packageName AND iconPath IS NOT NULL")
-    suspend fun iconPathsForPackage(packageName: String): List<String>
-
-    @Query("DELETE FROM notifications WHERE packageName = :packageName")
-    suspend fun deleteForPackage(packageName: String): Int
+    /**
+     * Soft delete for every stored entry of these apps: they move to the cache, where they can
+     * be restored until the cache is emptied.
+     */
+    @Query("UPDATE notifications SET deletedAt = :deletedAt WHERE packageName IN (:packageNames) AND deletedAt IS NULL")
+    suspend fun softDeleteForPackages(packageNames: List<String>, deletedAt: Long): Int
 
     @Query("SELECT iconPath FROM notifications WHERE iconPath IS NOT NULL")
     suspend fun allIconPaths(): List<String>

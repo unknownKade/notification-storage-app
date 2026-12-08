@@ -17,19 +17,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,7 +58,6 @@ import io.github.unknownkade.notificationstorage.data.settings.ColorPalette
 import io.github.unknownkade.notificationstorage.data.settings.RETENTION_OPTIONS
 import io.github.unknownkade.notificationstorage.data.settings.ThemeMode
 import io.github.unknownkade.notificationstorage.ui.components.LineIcon
-import io.github.unknownkade.notificationstorage.ui.components.PillSwitch
 import io.github.unknownkade.notificationstorage.ui.components.SegmentedControl
 import io.github.unknownkade.notificationstorage.ui.components.SurfaceCard
 import io.github.unknownkade.notificationstorage.ui.theme.appColors
@@ -88,15 +84,15 @@ class SettingsActions(
     val onCacheDaysChange: (Int) -> Unit,
     val onThemeModeChange: (ThemeMode) -> Unit,
     val onPaletteChange: (ColorPalette) -> Unit,
-    val onCategoryTrackedChange: (AppCategory, Boolean) -> Unit,
     val onEmptyCache: () -> Unit,
     val onDeleteAll: () -> Unit,
     val onDeveloperModeChange: (Boolean) -> Unit,
 )
 
 /**
- * The settings screen (spec sections 5 and 6.4) as cards, in the design's order: tracked app
- * types, theme, colors, storage and cache, then device status, saving, privacy and about.
+ * The settings screen (spec sections 5 and 6.4) as cards: tracked apps, saving options,
+ * storage, theme, colors, permissions, about and advanced, with the advanced settings (the
+ * cache) shown under Advanced while developer mode is on.
  */
 @Composable
 fun SettingsScreen(
@@ -118,50 +114,11 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp),
         ) {
-            TrackedAppsCard(settings, categories, actions)
-            ThemeCard(settings.themeMode, actions.onThemeModeChange)
-            ColorsCard(settings.palette, actions.onPaletteChange)
-            StorageCard(storage, storedCount, settings.retentionDays, actions.onRetentionDaysChange) { confirmDeleteAll = true }
-            // The cache settings are for developers; otherwise deleted items stay 90 days.
-            AnimatedVisibility(
-                visible = settings.developerMode,
-                enter = expandVertically(tween(380)) + fadeIn(tween(260)),
-                exit = shrinkVertically(tween(380)) + fadeOut(tween(200)),
-            ) {
-                CacheCard(cacheStats, storage, settings.cacheDays, actions.onCacheDaysChange) { confirmEmptyCache = true }
-            }
+            TrackedAppsCard(settings, categories, actions.onOpenTrackedApps)
 
             SurfaceCard(padding = 0.dp) {
                 Column(Modifier.padding(vertical = 6.dp)) {
-                    CardHeading("Status", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp))
-                    StatusRow(
-                        title = "Notification access",
-                        status = when {
-                            !status.accessGranted -> "Off. Nothing can be saved."
-                            !status.listenerConnected -> "On, waiting for Android to connect"
-                            else -> "On and connected"
-                        },
-                        ok = status.accessGranted && status.listenerConnected,
-                        action = "Open",
-                        onAction = actions.onOpenNotificationAccess,
-                    )
-                    StatusRow(
-                        title = "Battery optimization",
-                        status = if (status.batteryExempt) {
-                            "Not restricted"
-                        } else {
-                            "Restricted. Your phone may stop saving notifications in the background."
-                        },
-                        ok = status.batteryExempt,
-                        action = if (status.batteryExempt) "Open" else "Fix",
-                        onAction = actions.onOpenBatterySettings,
-                    )
-                }
-            }
-
-            SurfaceCard(padding = 0.dp) {
-                Column(Modifier.padding(vertical = 6.dp)) {
-                    CardHeading("Saving", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp))
+                    CardHeading("Saving options", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp))
                     SwitchRow(
                         title = "Save notifications",
                         summary = if (settings.captureEnabled) {
@@ -193,6 +150,38 @@ fun SettingsScreen(
                 }
             }
 
+            StorageCard(storage, storedCount, settings.retentionDays, actions.onRetentionDaysChange) { confirmDeleteAll = true }
+            ThemeCard(settings.themeMode, actions.onThemeModeChange)
+            ColorsCard(settings.palette, actions.onPaletteChange)
+
+            SurfaceCard(padding = 0.dp) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    CardHeading("Permissions", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp))
+                    StatusRow(
+                        title = "Notification access",
+                        status = when {
+                            !status.accessGranted -> "Off. Nothing can be saved."
+                            !status.listenerConnected -> "On, waiting for Android to connect"
+                            else -> "On and connected"
+                        },
+                        ok = status.accessGranted && status.listenerConnected,
+                        action = "Open",
+                        onAction = actions.onOpenNotificationAccess,
+                    )
+                    StatusRow(
+                        title = "Battery optimization",
+                        status = if (status.batteryExempt) {
+                            "Not restricted"
+                        } else {
+                            "Restricted. Your phone may stop saving notifications in the background."
+                        },
+                        ok = status.batteryExempt,
+                        action = if (status.batteryExempt) "Open" else "Fix",
+                        onAction = actions.onOpenBatterySettings,
+                    )
+                }
+            }
+
             SurfaceCard {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     CardHeading("About")
@@ -205,11 +194,20 @@ fun SettingsScreen(
                     CardHeading("Advanced", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp))
                     SwitchRow(
                         title = "Developer mode",
-                        summary = "Show each card's details (raw notification data) and the cache settings",
+                        summary = "Show each card's details (raw notification data) and the advanced settings below",
                         checked = settings.developerMode,
                         onCheckedChange = actions.onDeveloperModeChange,
                     )
                 }
+            }
+            // Advanced settings, shown under Advanced while developer mode is on. Otherwise
+            // deleted items stay in the cache for the default 90 days.
+            AnimatedVisibility(
+                visible = settings.developerMode,
+                enter = expandVertically(tween(380)) + fadeIn(tween(260)),
+                exit = shrinkVertically(tween(380)) + fadeOut(tween(200)),
+            ) {
+                CacheCard(cacheStats, storage, settings.cacheDays, actions.onCacheDaysChange) { confirmEmptyCache = true }
             }
         }
     }
@@ -260,71 +258,36 @@ private fun CardHeading(title: String, modifier: Modifier = Modifier, subtitle: 
 }
 
 /**
- * Each app type: its bold name, then its apps' overlapping icons and how many apps it has, and
- * a switch. The heading opens the full list, where single apps can be set.
+ * A link to the Tracked apps screen, where app types and single apps are switched on or off,
+ * with a short summary and the tracked types' app icons.
  */
 @Composable
-private fun TrackedAppsCard(settings: CaptureSettings, categories: List<CategoryRow>, actions: SettingsActions) {
+private fun TrackedAppsCard(settings: CaptureSettings, categories: List<CategoryRow>, onOpen: () -> Unit) {
     val colors = appColors
-    // Types with apps on this phone; while the apps load, every type.
-    val shown = categories.filter { it.appCount > 0 }.ifEmpty {
-        AppCategory.entries.map { CategoryRow(it, it in settings.trackedCategories, appCount = 0) }
-    }
+    val total = AppCategory.entries.size
+    val trackedTypes = settings.trackedCategories.size
+    val trackedApps = categories.flatMap { it.apps }.filter { it.tracked }
     SurfaceCard(padding = 0.dp) {
-        Column {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = "Choose apps", onClick = actions.onOpenTrackedApps)
-                    .padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
-            ) {
-                CardHeading("Tracked apps", Modifier.weight(1f), subtitle = "Choose by type")
-                LineIcon(R.drawable.ic_line_chevron_right, tint = colors.variant)
-            }
-            shown.forEachIndexed { index, row ->
-                CategoryLine(row, last = index == shown.lastIndex) { actions.onCategoryTrackedChange(row.category, it) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CategoryLine(row: CategoryRow, last: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = appColors
-    val iconAlpha by animateFloatAsState(if (row.tracked) 1f else 0.4f, tween(300), label = "categoryIcons")
-    Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Switch, onClickLabel = "Track ${row.category.label}") { onChange(!row.tracked) }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .clickable(role = Role.Button, onClickLabel = "Choose apps", onClick = onOpen)
+                .padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 16.dp),
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(row.category.label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.on)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (row.apps.isNotEmpty()) {
-                        Box(Modifier.graphicsLayer { alpha = iconAlpha }) {
-                            AppIconStack(row.apps, ring = colors.card, maxIcons = 4)
-                        }
-                    }
-                    Text(
-                        when {
-                            row.appCount == 0 -> if (row.tracked) "On" else "Off"
-                            row.appCount == 1 -> "1 app"
-                            else -> "${row.appCount} apps"
-                        } + if (!row.tracked && !row.category.trackedByDefault && row.appCount > 0) " · off by default" else "",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.variant,
-                    )
-                }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardHeading(
+                    "Tracked apps",
+                    subtitle = when (trackedTypes) {
+                        total -> "All app types tracked"
+                        0 -> "No app types tracked, only apps you turned on"
+                        else -> "$trackedTypes of $total app types tracked"
+                    },
+                )
+                if (trackedApps.isNotEmpty()) AppIconStack(trackedApps, ring = colors.card, maxIcons = 6)
             }
-            Spacer(Modifier.width(12.dp))
-            PillSwitch(checked = row.tracked, onCheckedChange = null)
+            LineIcon(R.drawable.ic_line_chevron_right, tint = colors.variant)
         }
-        if (!last) HorizontalDivider(color = colors.line, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 

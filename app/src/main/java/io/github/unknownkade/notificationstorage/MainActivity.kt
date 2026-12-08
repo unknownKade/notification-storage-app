@@ -193,7 +193,6 @@ class MainActivity : ComponentActivity() {
                                     onCacheDaysChange = settingsViewModel::setCacheDays,
                                     onThemeModeChange = settingsViewModel::setThemeMode,
                                     onPaletteChange = settingsViewModel::setPalette,
-                                    onCategoryTrackedChange = trackedAppsViewModel::setCategoryTracked,
                                     onEmptyCache = settingsViewModel::emptyCache,
                                     onDeleteAll = settingsViewModel::deleteAll,
                                     onDeveloperModeChange = settingsViewModel::setDeveloperMode,
@@ -214,6 +213,7 @@ class MainActivity : ComponentActivity() {
                                 onCategoryTrackedChange = trackedAppsViewModel::setCategoryTracked,
                                 onAppTrackedChange = trackedAppsViewModel::setAppTracked,
                                 onDeleteStored = trackedAppsViewModel::deleteStored,
+                                onDeleteStoredCategory = trackedAppsViewModel::deleteStoredCategory,
                                 modifier = contentModifier,
                             )
                         }

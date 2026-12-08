@@ -43,4 +43,21 @@ class TrackingPolicyTest {
         assertFalse(AppCategory.SHOPPING in tracked)
         assertEquals(defaults, AppCategory.tracked(setOf("NOT_A_TYPE")))
     }
+
+    @Test
+    fun `untracked apps are hidden and come back when tracked again`() {
+        val entries = listOf("chat" to 1, "bank" to 2, "chat" to 3, "game" to 4)
+        val categoryOf = mapOf(
+            "chat" to AppCategory.MESSAGING,
+            "bank" to AppCategory.FINANCE,
+            "game" to AppCategory.GAMES,
+        )::getValue
+        fun visible(types: Set<AppCategory>, overrides: Map<String, Boolean> = emptyMap()) =
+            TrackingPolicy.visibleOnly(entries, { it.first }, categoryOf, types, overrides).map { it.second }
+
+        assertEquals(listOf(1, 3, 4), visible(defaults))
+        assertEquals(listOf(1, 3), visible(defaults - AppCategory.GAMES))
+        assertEquals(listOf(1, 3, 4), visible(defaults - AppCategory.GAMES + AppCategory.GAMES))
+        assertEquals(listOf(2, 4), visible(defaults, mapOf("chat" to false, "bank" to true)))
+    }
 }

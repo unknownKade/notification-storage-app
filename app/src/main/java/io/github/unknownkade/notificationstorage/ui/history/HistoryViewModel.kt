@@ -4,10 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.unknownkade.notificationstorage.data.HistoryCleaner
+import io.github.unknownkade.notificationstorage.data.apps.AppCategoryResolver
+import io.github.unknownkade.notificationstorage.data.apps.TrackingPolicy
+import io.github.unknownkade.notificationstorage.data.db.AppRuleDao
 import io.github.unknownkade.notificationstorage.data.db.FolderDao
 import io.github.unknownkade.notificationstorage.data.db.FolderEntity
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
 import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
+import io.github.unknownkade.notificationstorage.data.settings.CaptureSettingsRepository
 import io.github.unknownkade.notificationstorage.open.NotificationOpener
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +24,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -41,7 +48,21 @@ class HistoryViewModel @Inject constructor(
     private val folderDao: FolderDao,
     private val cleaner: HistoryCleaner,
     private val opener: NotificationOpener,
+    private val resolver: AppCategoryResolver,
+    settings: CaptureSettingsRepository,
+    appRuleDao: AppRuleDao,
 ) : ViewModel() {
+
+    /** Entries of apps that are tracked now; untracked apps' entries are hidden, not deleted. */
+    private val visibleEntries: Flow<List<NotificationEntity>> = combine(
+        dao.observeAll(),
+        settings.settings.filterNotNull().map { it.trackedCategories }.distinctUntilChanged(),
+        appRuleDao.observeAll().map { rules ->
+            rules.mapNotNull { rule -> rule.tracked?.let { rule.packageName to it } }.toMap()
+        }.distinctUntilChanged(),
+    ) { all, trackedCategories, overrides ->
+        TrackingPolicy.visibleOnly(all, { it.packageName }, resolver::categoryOf, trackedCategories, overrides)
+    }
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -62,7 +83,7 @@ class HistoryViewModel @Inject constructor(
 
     val state: StateFlow<HistoryState> =
         combine(
-            combine(dao.observeAll(), folderDao.observeAll(), ::Pair),
+            combine(visibleEntries, folderDao.observeAll(), ::Pair),
             _query,
             _collection,
             _options,

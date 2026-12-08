@@ -19,4 +19,23 @@ object TrackingPolicy {
         category: AppCategory,
         trackedCategories: Set<AppCategory>,
     ): Boolean? = if (tracked == (category in trackedCategories)) null else tracked
+
+    /**
+     * The stored entries whose app is tracked right now. Turning an app or type off hides its
+     * stored entries straight away without deleting them; turning it back on shows them again.
+     * [overrides] holds each app's own choice; apps not in it follow their type.
+     */
+    fun <T> visibleOnly(
+        entries: List<T>,
+        packageOf: (T) -> String,
+        categoryOf: (String) -> AppCategory,
+        trackedCategories: Set<AppCategory>,
+        overrides: Map<String, Boolean>,
+    ): List<T> {
+        val byPackage = HashMap<String, Boolean>()
+        return entries.filter { entry ->
+            val pkg = packageOf(entry)
+            byPackage.getOrPut(pkg) { isTracked(categoryOf(pkg), trackedCategories, overrides[pkg]) }
+        }
+    }
 }

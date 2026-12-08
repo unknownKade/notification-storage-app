@@ -24,9 +24,9 @@ object Retention {
 }
 
 /**
- * Deletes stored notifications and their icon files: per app, all, or by auto-delete age.
- * Single entries are soft-deleted into the cache first, and purged when the cache retention
- * passes or the user empties the cache.
+ * Deletes stored notifications and their icon files: per app or app type, all, or by
+ * auto-delete age. Single entries and per-app or per-type deletes are soft deletes into the
+ * cache, purged when the cache retention passes or the user empties the cache.
  */
 @Singleton
 class HistoryCleaner @Inject constructor(
@@ -40,9 +40,13 @@ class HistoryCleaner @Inject constructor(
 
     @Volatile private var lastRetentionRun = 0L
 
-    suspend fun deleteApp(packageName: String): Int = locked {
-        val icons = dao.iconPathsForPackage(packageName)
-        dao.deleteForPackage(packageName).also { icons.forEach(iconStore::delete) }
+    /**
+     * Moves every stored entry of these apps (one app, or all apps of a type) to the cache.
+     * They are purged with the rest of the cache.
+     */
+    suspend fun deleteApps(packageNames: Collection<String>, now: Long = System.currentTimeMillis()): Int {
+        if (packageNames.isEmpty()) return 0
+        return locked { packageNames.chunked(SQL_IN_CHUNK).sumOf { dao.softDeleteForPackages(it, now) } }
     }
 
     suspend fun deleteAll(): Int = locked {
@@ -110,5 +114,8 @@ class HistoryCleaner @Inject constructor(
     private companion object {
         const val TAG = "HistoryCleaner"
         const val RETENTION_INTERVAL_MS = 6L * 60 * 60 * 1000
+
+        /** Stays under SQLite's limit on bound parameters. */
+        const val SQL_IN_CHUNK = 500
     }
 }
