@@ -9,6 +9,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,9 +35,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +79,8 @@ class HistoryActions(
  * The history list (spec section 6.2): newest first, search, filter by app, starred or folder,
  * app icons and the open-strategy badge. Tap a row to expand it, like a notification in the
  * shade: it shows more of the content and a row of actions (open, star, move to folder,
- * detail, remove). Long-press a row for its detail sheet.
+ * detail, delete). Long-press a row for its detail sheet; swipe it right to delete it.
+ * Sort, date and unread filters sit above the list.
  */
 @Composable
 fun HistoryScreen(
@@ -82,6 +92,7 @@ fun HistoryScreen(
     onQueryChange: (String) -> Unit,
     onSelectPackage: (String?) -> Unit,
     onSelectCollection: (HistoryCollection) -> Unit,
+    onOptionsChange: (ListOptions) -> Unit,
     actions: HistoryActions,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -126,6 +137,9 @@ fun HistoryScreen(
         if (state.apps.size > 1) {
             AppFilterRow(state.apps, selectedPackage, onSelectPackage)
         }
+        if (state.totalCount > 0) {
+            ListControlsRow(state.options, state.entries.size, onOptionsChange)
+        }
         when {
             state.loading -> Unit
             state.totalCount == 0 -> EmptyMessage("No notifications saved yet. New ones will appear here.")
@@ -135,20 +149,28 @@ fun HistoryScreen(
                     is HistoryCollection.Folder -> "This folder is empty. Tap a notification, then the folder icon."
                     HistoryCollection.All -> "Nothing matches."
                 },
+                action = if (state.options.filtering) {
+                    "Clear filters" to { onOptionsChange(state.options.copy(dateRange = DateRange.ALL, unreadOnly = false)) }
+                } else {
+                    null
+                },
             )
             else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(state.entries, key = { it.id }) { entry ->
-                    HistoryRow(
-                        entry = entry,
-                        folderName = entry.folderId?.let(folderNames::get),
-                        hideContent = hideContent,
-                        expanded = expandedId == entry.id,
-                        onToggle = { expandedId = if (expandedId == entry.id) null else entry.id },
-                        onMove = { moveEntryId = entry.id },
-                        actions = actions,
-                        modifier = Modifier.animateItem(),
-                    )
-                    HorizontalDivider()
+                    Column(modifier = Modifier.animateItem()) {
+                        SwipeToDelete(entry, onDelete = actions.onRemove) {
+                            HistoryRow(
+                                entry = entry,
+                                folderName = entry.folderId?.let(folderNames::get),
+                                hideContent = hideContent,
+                                expanded = expandedId == entry.id,
+                                onToggle = { expandedId = if (expandedId == entry.id) null else entry.id },
+                                onMove = { moveEntryId = entry.id },
+                                actions = actions,
+                            )
+                        }
+                        HorizontalDivider()
+                    }
                 }
             }
         }
@@ -169,6 +191,133 @@ fun HistoryScreen(
             },
             onDismiss = { moveEntryId = null },
         )
+    }
+}
+
+/**
+ * Swiping a row to the right deletes it (into the cache, with an Undo message). The row's
+ * background shows red with "Delete" while it's being swiped.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToDelete(
+    entry: NotificationEntity,
+    onDelete: (NotificationEntity) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val state = rememberSwipeToDismissBoxState(positionalThreshold = { distance -> distance * SWIPE_THRESHOLD })
+    // A row that comes back through Undo starts in place, not swiped away.
+    LaunchedEffect(entry.id) {
+        if (state.currentValue != SwipeToDismissBoxValue.Settled) state.snapTo(SwipeToDismissBoxValue.Settled)
+    }
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = false,
+        onDismiss = { direction ->
+            if (direction == SwipeToDismissBoxValue.StartToEnd) onDelete(entry)
+        },
+        backgroundContent = {
+            val swiping = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(if (swiping) MaterialTheme.colorScheme.errorContainer else Color.Transparent)
+                    .padding(horizontal = 24.dp),
+            ) {
+                if (swiping) {
+                    Icon(
+                        painterResource(R.drawable.ic_action_delete),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Delete",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        },
+    ) {
+        content()
+    }
+}
+
+private const val SWIPE_THRESHOLD = 0.35f
+
+/** Sort order, date range and unread filter, with how many entries are showing. */
+@Composable
+private fun ListControlsRow(options: ListOptions, shown: Int, onChange: (ListOptions) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    ) {
+        MenuChip(
+            label = options.sort.label,
+            selected = options.sort != SortOrder.NEWEST,
+            choices = SortOrder.entries,
+            choiceLabel = { it.label },
+            current = options.sort,
+            onChoose = { onChange(options.copy(sort = it)) },
+        )
+        MenuChip(
+            label = options.dateRange.label,
+            selected = options.dateRange != DateRange.ALL,
+            choices = DateRange.entries,
+            choiceLabel = { it.label },
+            current = options.dateRange,
+            onChoose = { onChange(options.copy(dateRange = it)) },
+        )
+        FilterChip(
+            selected = options.unreadOnly,
+            onClick = { onChange(options.copy(unreadOnly = !options.unreadOnly)) },
+            label = { Text("Unread") },
+        )
+        Text(
+            if (shown == 1) "1 shown" else "$shown shown",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A chip that opens a menu of [choices]; highlighted when [selected]. */
+@Composable
+private fun <T> MenuChip(
+    label: String,
+    selected: Boolean,
+    choices: List<T>,
+    choiceLabel: (T) -> String,
+    current: T,
+    onChoose: (T) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = selected,
+            onClick = { open = true },
+            label = { Text("$label ▾", maxLines = 1) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            choices.forEach { choice ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            choiceLabel(choice),
+                            fontWeight = if (choice == current) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        onChoose(choice)
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -305,7 +454,8 @@ private fun HistoryRow(
     val label = entry.appLabel.ifBlank { entry.packageName }
     // With "hide content" on, content shows only while the row is expanded.
     val hidden = hideContent && !expanded
-    val background = if (expanded) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent
+    // Opaque, so the red swipe-to-delete background shows only beside the row as it moves.
+    val background = if (expanded) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -444,7 +594,7 @@ private fun ActionRow(entry: NotificationEntity, onMove: () -> Unit, actions: Hi
         }
         ActionIcon(R.drawable.ic_action_folder, "Move to folder", onClick = onMove)
         ActionIcon(R.drawable.ic_action_detail, "Detail") { actions.onShowDetail(entry) }
-        ActionIcon(R.drawable.ic_action_delete, "Remove") { actions.onRemove(entry) }
+        ActionIcon(R.drawable.ic_action_delete, "Delete") { actions.onRemove(entry) }
     }
 }
 
@@ -486,9 +636,12 @@ private fun recentMessages(messagesJson: String?): List<Pair<String?, String>> {
 }
 
 @Composable
-private fun EmptyMessage(text: String) {
+private fun EmptyMessage(text: String, action: Pair<String, () -> Unit>? = null) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            action?.let { (label, onClick) -> TextButton(onClick = onClick) { Text(label) } }
+        }
     }
 }
 

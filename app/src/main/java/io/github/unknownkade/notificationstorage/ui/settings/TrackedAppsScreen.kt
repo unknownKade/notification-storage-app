@@ -1,6 +1,13 @@
 package io.github.unknownkade.notificationstorage.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.unknownkade.notificationstorage.data.apps.AppCategory
 import io.github.unknownkade.notificationstorage.ui.history.AppIcon
@@ -61,6 +71,7 @@ fun TrackedAppsScreen(
                 summary = "${row.category.description} · ${row.appCount} ${if (row.appCount == 1) "app" else "apps"}",
                 checked = row.tracked,
                 onCheckedChange = { onCategoryTrackedChange(row.category, it) },
+                below = if (row.apps.isEmpty()) null else ({ AppIconStack(row.apps) }),
             )
         }
 
@@ -148,6 +159,55 @@ private fun AppRow(app: TrackedApp, onTrackedChange: (Boolean) -> Unit, onDelete
         }
     }
 }
+
+/**
+ * Small overlapping icons of the first few apps of a type, like a stack of avatars, with
+ * "+N" for the rest.
+ */
+@Composable
+private fun AppIconStack(apps: List<TrackedApp>) {
+    val shown = apps.take(MAX_STACKED_ICONS)
+    val ring = MaterialTheme.colorScheme.surface
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy((-8).dp),
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = apps.joinToString { it.label }
+        },
+    ) {
+        shown.forEach { app ->
+            AppIcon(
+                iconPath = null,
+                packageName = app.packageName,
+                label = app.label,
+                size = STACK_ICON_SIZE,
+                modifier = Modifier.border(1.5.dp, ring, CircleShape),
+            )
+        }
+        val more = apps.size - shown.size
+        if (more > 0) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .height(STACK_ICON_SIZE)
+                    .widthIn(min = STACK_ICON_SIZE)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .border(1.5.dp, ring, CircleShape)
+                    .padding(horizontal = 6.dp),
+            ) {
+                Text(
+                    "+$more",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+    }
+}
+
+private const val MAX_STACKED_ICONS = 7
+private val STACK_ICON_SIZE = 24.dp
 
 @Composable
 private fun Message(text: String) {

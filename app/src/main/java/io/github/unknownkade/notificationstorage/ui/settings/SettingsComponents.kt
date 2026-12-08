@@ -51,6 +51,7 @@ internal fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -63,7 +64,14 @@ internal fun SwitchRow(
             leading()
             Spacer(Modifier.width(12.dp))
         }
-        RowText(title, summary, Modifier.weight(1f))
+        if (below == null) {
+            RowText(title, summary, Modifier.weight(1f))
+        } else {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                RowText(title, summary)
+                below()
+            }
+        }
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }

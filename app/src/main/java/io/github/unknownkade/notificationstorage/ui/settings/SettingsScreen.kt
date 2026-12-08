@@ -29,7 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.unknownkade.notificationstorage.data.apps.AppCategory
+import io.github.unknownkade.notificationstorage.data.StorageBreakdown
+import io.github.unknownkade.notificationstorage.data.db.CacheStats
+import io.github.unknownkade.notificationstorage.data.formatBytes
+import io.github.unknownkade.notificationstorage.data.settings.CACHE_OPTIONS
 import io.github.unknownkade.notificationstorage.data.settings.CaptureSettings
+import io.github.unknownkade.notificationstorage.data.settings.ThemeMode
 import io.github.unknownkade.notificationstorage.data.settings.RETENTION_OPTIONS
 
 /** Device checks shown at the top of Settings. */
@@ -45,6 +50,8 @@ data class DeviceStatus(
 fun SettingsScreen(
     settings: CaptureSettings,
     storedCount: Int,
+    cacheStats: CacheStats,
+    storage: StorageBreakdown?,
     status: DeviceStatus,
     onBack: () -> Unit,
     onOpenTrackedApps: () -> Unit,
@@ -55,10 +62,14 @@ fun SettingsScreen(
     onKeepAllUpdatesChange: (Boolean) -> Unit,
     onHideContentChange: (Boolean) -> Unit,
     onRetentionDaysChange: (Int) -> Unit,
+    onCacheDaysChange: (Int) -> Unit,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onEmptyCache: () -> Unit,
     onDeleteAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
+    var confirmEmptyCache by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SettingsTopBar("Settings", onBack)
@@ -127,12 +138,28 @@ fun SettingsScreen(
         )
 
         HorizontalDivider(Modifier.padding(top = 12.dp))
-        SectionHeader("Storage")
+        SectionHeader("Appearance")
         Text(
-            text = "$storedCount ${if (storedCount == 1) "notification" else "notifications"} stored",
+            "Theme",
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
         )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            ThemeMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = settings.themeMode == mode,
+                    onClick = { onThemeModeChange(mode) },
+                    label = { Text(if (mode == ThemeMode.AUTO) "Auto (system)" else mode.label) },
+                )
+            }
+        }
+
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+        SectionHeader("Storage")
+        StorageSummary(storage, storedCount)
         Text(
             "Auto-delete notifications older than",
             style = MaterialTheme.typography.bodyLarge,
@@ -158,6 +185,39 @@ fun SettingsScreen(
         ) { Text("Delete all history") }
 
         HorizontalDivider(Modifier.padding(top = 12.dp))
+        SectionHeader("Cache")
+        RowText(
+            title = cacheTitle(cacheStats.count),
+            summary = buildString {
+                if (cacheStats.count > 0 && storage != null) append("About ${formatBytes(storage.cache)}. ")
+                append("Deleted notifications are kept here so you can undo, then removed for good.")
+            },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        Text(
+            "Keep deleted notifications for",
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            CACHE_OPTIONS.forEach { days ->
+                FilterChip(
+                    selected = settings.cacheDays == days,
+                    onClick = { onCacheDaysChange(days) },
+                    label = { Text(cacheDaysLabel(days)) },
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = { confirmEmptyCache = true },
+            enabled = cacheStats.count > 0,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        ) { Text("Empty cache") }
+
+        HorizontalDivider(Modifier.padding(top = 12.dp))
         SectionHeader("About")
         Text(
             text = "Version ${appVersion()}",
@@ -167,11 +227,31 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
     }
 
+    if (confirmEmptyCache) {
+        AlertDialog(
+            onDismissRequest = { confirmEmptyCache = false },
+            title = { Text("Empty cache?") },
+            text = { Text("${cacheTitle(cacheStats.count)} will be removed for good. This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEmptyCache = false
+                    onEmptyCache()
+                }) { Text("Empty") }
+            },
+            dismissButton = { TextButton(onClick = { confirmEmptyCache = false }) { Text("Cancel") } },
+        )
+    }
+
     if (confirmDeleteAll) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
             title = { Text("Delete all history?") },
-            text = { Text("All $storedCount stored notifications will be deleted. This can't be undone.") },
+            text = {
+                Text(
+                    "All $storedCount stored notifications, and any in the cache, will be deleted for good. " +
+                        "This can't be undone.",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDeleteAll = false
@@ -191,6 +271,32 @@ private fun appVersion(): String {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         "${info.versionName} (build ${info.longVersionCode})"
     }
+}
+
+/** Total space used, what it's made of, and how many notifications are stored. */
+@Composable
+private fun StorageSummary(storage: StorageBreakdown?, storedCount: Int) {
+    val stored = "$storedCount ${if (storedCount == 1) "notification" else "notifications"} stored"
+    RowText(
+        title = storage?.let { "Using ${formatBytes(it.total)}" } ?: "Measuring…",
+        summary = storage?.let {
+            "$stored · History ${formatBytes(it.database)} · Icons ${formatBytes(it.icons)}"
+        } ?: stored,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+private fun cacheTitle(count: Int): String = when (count) {
+    0 -> "Cache is empty"
+    1 -> "1 deleted notification"
+    else -> "$count deleted notifications"
+}
+
+private fun cacheDaysLabel(days: Int): String = when (days) {
+    7 -> "1 week"
+    30 -> "1 month"
+    90 -> "3 months"
+    else -> "$days days"
 }
 
 private fun trackedSummary(tracked: Set<AppCategory>): String {

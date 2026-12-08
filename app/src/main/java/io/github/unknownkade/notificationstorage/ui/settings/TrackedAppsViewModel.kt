@@ -37,7 +37,13 @@ data class TrackedApp(
     val tracked: Boolean,
 )
 
-data class CategoryRow(val category: AppCategory, val tracked: Boolean, val appCount: Int)
+data class CategoryRow(
+    val category: AppCategory,
+    val tracked: Boolean,
+    val appCount: Int,
+    /** The type's apps, most stored first, for the icon stack. */
+    val apps: List<TrackedApp> = emptyList(),
+)
 
 data class TrackedAppsState(
     val loading: Boolean = true,
@@ -72,10 +78,12 @@ class TrackedAppsViewModel @Inject constructor(
         TrackedAppsState(
             loading = false,
             categories = AppCategory.entries.map { category ->
+                val inCategory = apps.filter { it.category == category }
                 CategoryRow(
                     category = category,
                     tracked = category in settings.trackedCategories,
-                    appCount = apps.count { it.category == category },
+                    appCount = inCategory.size,
+                    apps = inCategory,
                 )
             },
             apps = apps.filter { it.matches(query) },

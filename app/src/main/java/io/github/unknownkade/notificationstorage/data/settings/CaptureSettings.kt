@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.unknownkade.notificationstorage.data.apps.AppCategory
 import io.github.unknownkade.notificationstorage.di.ApplicationScope
@@ -35,7 +36,23 @@ data class CaptureSettings(
     val retentionDays: Int = 0,
     /** Show only the app and time in the history list until a row is tapped. */
     val hideContent: Boolean = false,
+    /** Days deleted entries stay in the cache before they're removed for good. */
+    val cacheDays: Int = DEFAULT_CACHE_DAYS,
+    /** Light, dark, or following the system. */
+    val themeMode: ThemeMode = ThemeMode.AUTO,
 )
+
+/** The app's color theme. */
+enum class ThemeMode(val label: String) {
+    AUTO("Auto"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
+
+/** How long deleted entries stay in the cache, in days. */
+val CACHE_OPTIONS = listOf(7, 30, 90)
+
+const val DEFAULT_CACHE_DAYS = 30
 
 /** The auto-delete choices offered, in days; 0 means never. */
 val RETENTION_OPTIONS = listOf(0, 7, 30, 90)
@@ -55,6 +72,10 @@ class CaptureSettingsRepository @Inject constructor(
                 trackedCategories = AppCategory.tracked(prefs[TOGGLED_CATEGORIES].orEmpty()),
                 retentionDays = prefs[RETENTION_DAYS] ?: 0,
                 hideContent = prefs[HIDE_CONTENT] ?: false,
+                cacheDays = prefs[CACHE_DAYS] ?: DEFAULT_CACHE_DAYS,
+                themeMode = prefs[THEME_MODE]
+                    ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
+                    ?: ThemeMode.AUTO,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -72,6 +93,10 @@ class CaptureSettingsRepository @Inject constructor(
 
     suspend fun setHideContent(hide: Boolean) = dataStore.edit { it[HIDE_CONTENT] = hide }
 
+    suspend fun setCacheDays(days: Int) = dataStore.edit { it[CACHE_DAYS] = days }
+
+    suspend fun setThemeMode(mode: ThemeMode) = dataStore.edit { it[THEME_MODE] = mode.name }
+
     /** Stores only types switched away from their default; see [AppCategory.tracked]. */
     suspend fun setCategoryTracked(category: AppCategory, tracked: Boolean) = dataStore.edit { prefs ->
         val toggled = prefs[TOGGLED_CATEGORIES].orEmpty().toMutableSet()
@@ -86,5 +111,7 @@ class CaptureSettingsRepository @Inject constructor(
         val TOGGLED_CATEGORIES = stringSetPreferencesKey("toggled_categories")
         val RETENTION_DAYS = intPreferencesKey("retention_days")
         val HIDE_CONTENT = booleanPreferencesKey("hide_content")
+        val CACHE_DAYS = intPreferencesKey("cache_days")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 }
