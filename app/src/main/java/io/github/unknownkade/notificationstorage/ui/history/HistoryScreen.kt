@@ -100,6 +100,8 @@ class CardStyle(
     val unfoldAll: Boolean,
     val onConciseChange: (Boolean) -> Unit,
     val onUnfoldAllChange: (Boolean) -> Unit,
+    /** Developer mode shows each card's details icon. */
+    val developerMode: Boolean = false,
 )
 
 /**
@@ -206,6 +208,7 @@ fun HistoryScreen(
                         onOpenChange = { stackOpen[stack.key] = it },
                         grown = grown,
                         concise = style.concise,
+                        developerMode = style.developerMode,
                         hideContent = hideContent,
                         folderNames = folderNames,
                         actions = actions,
@@ -261,6 +264,7 @@ private fun StackItem(
     onOpenChange: (Boolean) -> Unit,
     grown: SnapshotStateMap<Long, Boolean>,
     concise: Boolean,
+    developerMode: Boolean,
     hideContent: Boolean,
     folderNames: Map<Long, String>,
     actions: HistoryActions,
@@ -398,7 +402,7 @@ private fun StackItem(
                     onDelete = { actions.onRemove(entry) },
                     onOpen = { actions.onOpen(entry) },
                     onMove = { onMove(entry) },
-                    onDetails = { actions.onShowDetail(entry) },
+                    onDetails = if (developerMode) ({ actions.onShowDetail(entry) }) else null,
                     onStar = { actions.onSetStarred(entry, it) },
                 )
                 NotificationCard(

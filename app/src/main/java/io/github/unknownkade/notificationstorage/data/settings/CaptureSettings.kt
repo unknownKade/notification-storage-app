@@ -46,7 +46,15 @@ data class CaptureSettings(
     val conciseCards: Boolean = true,
     /** Every stack of same-app notifications starts unfolded. */
     val unfoldAll: Boolean = false,
-)
+    /** Shows the details icon on cards and the Cache settings. */
+    val developerMode: Boolean = false,
+) {
+    /**
+     * Days deleted entries are kept: the Cache setting in developer mode, otherwise always
+     * [DEFAULT_CACHE_DAYS].
+     */
+    val effectiveCacheDays: Int get() = if (developerMode) cacheDays else DEFAULT_CACHE_DAYS
+}
 
 /** The color palettes offered in Settings; each has light and dark versions. */
 enum class ColorPalette(val label: String) {
@@ -66,7 +74,7 @@ enum class ThemeMode(val label: String) {
 /** How long deleted entries stay in the cache, in days. */
 val CACHE_OPTIONS = listOf(7, 30, 90)
 
-const val DEFAULT_CACHE_DAYS = 30
+const val DEFAULT_CACHE_DAYS = 90
 
 /** The auto-delete choices offered, in days; 0 means never. */
 val RETENTION_OPTIONS = listOf(0, 7, 30, 90)
@@ -95,6 +103,7 @@ class CaptureSettingsRepository @Inject constructor(
                     ?: ColorPalette.CLASSIC,
                 conciseCards = prefs[CONCISE_CARDS] ?: true,
                 unfoldAll = prefs[UNFOLD_ALL] ?: false,
+                developerMode = prefs[DEVELOPER_MODE] ?: false,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -122,6 +131,8 @@ class CaptureSettingsRepository @Inject constructor(
 
     suspend fun setUnfoldAll(unfold: Boolean) = dataStore.edit { it[UNFOLD_ALL] = unfold }
 
+    suspend fun setDeveloperMode(on: Boolean) = dataStore.edit { it[DEVELOPER_MODE] = on }
+
     /** Stores only types switched away from their default; see [AppCategory.tracked]. */
     suspend fun setCategoryTracked(category: AppCategory, tracked: Boolean) = dataStore.edit { prefs ->
         val toggled = prefs[TOGGLED_CATEGORIES].orEmpty().toMutableSet()
@@ -141,5 +152,6 @@ class CaptureSettingsRepository @Inject constructor(
         val PALETTE = stringPreferencesKey("color_palette")
         val CONCISE_CARDS = booleanPreferencesKey("concise_cards")
         val UNFOLD_ALL = booleanPreferencesKey("unfold_all")
+        val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
     }
 }

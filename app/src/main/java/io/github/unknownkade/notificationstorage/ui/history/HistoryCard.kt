@@ -104,7 +104,8 @@ class CardCallbacks(
     val onDelete: () -> Unit,
     val onOpen: () -> Unit,
     val onMove: () -> Unit,
-    val onDetails: () -> Unit,
+    /** Null hides the details icon (it shows only in developer mode). */
+    val onDetails: (() -> Unit)?,
     val onStar: (Boolean) -> Unit,
 )
 
@@ -525,7 +526,7 @@ private fun FullContent(
         ) {
             ActionIcon(R.drawable.ic_line_open, "Open in app", colors.accent, callbacks.onOpen)
             ActionIcon(R.drawable.ic_line_folder, "Move to folder", colors.variant, callbacks.onMove)
-            ActionIcon(R.drawable.ic_line_info, "Details", colors.variant, callbacks.onDetails)
+            callbacks.onDetails?.let { ActionIcon(R.drawable.ic_line_info, "Details", colors.variant, it) }
         }
     }
 }
