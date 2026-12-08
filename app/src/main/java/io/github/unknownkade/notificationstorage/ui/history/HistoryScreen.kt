@@ -355,15 +355,18 @@ private fun StackItem(
                             started
                         }
                         val stackMode = mode is HoldDrag.Stack
-                        val px = with(density) { (if (stackMode) 170.dp else 110.dp).toPx() }
                         val base = when (mode) {
                             is HoldDrag.Stack -> mode.base
                             is HoldDrag.Grow -> mode.base
                         }
+                        // Folding an open stack by pushing up is half again as sensitive, so a
+                        // short flick of about 17dp is enough.
+                        val distance = if (stackMode) (if (base > 0.5f && dy < 0) 170.dp / 1.5f else 170.dp) else 110.dp
+                        val px = with(density) { distance.toPx() }
                         var f = base + dy / px
                         if (f > 1f) f = 1f + (f - 1f) * (if (stackMode) 0.3f else 0.15f)
                         if (f < 0f) f *= if (stackMode) 0.25f else 0.15f
-                        val nowOver = f > (if (base > 0.5f) 0.65f else 0.35f)
+                        val nowOver = f > snapPoint(base)
                         if (nowOver != over) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         over = nowOver
                         val target = if (stackMode) unfold else growAnim((mode as HoldDrag.Grow).id)
@@ -373,7 +376,7 @@ private fun StackItem(
                     onHoldDragEnd = {
                         when (val mode = drag) {
                             is HoldDrag.Stack -> {
-                                val openIt = unfold.value > (if (mode.base > 0.5f) 0.65f else 0.35f)
+                                val openIt = unfold.value > snapPoint(mode.base)
                                 // The top card takes over from the stack's progress before it settles.
                                 scope.launch { growAnim(stack.head.id).snapTo(unfold.value.coerceIn(0f, 1f)) }
                                 drag = null
@@ -383,7 +386,7 @@ private fun StackItem(
                                 stack.members.forEach { if (!openIt) animateGrow(it.id, false) }
                             }
                             is HoldDrag.Grow -> {
-                                val g = growAnim(mode.id).value > (if (mode.base > 0.5f) 0.65f else 0.35f)
+                                val g = growAnim(mode.id).value > snapPoint(mode.base)
                                 drag = null
                                 grown[mode.id] = g
                                 if (g) actions.onMarkRead(entry)
@@ -425,6 +428,12 @@ private fun StackItem(
         }
     }
 }
+
+/**
+ * Where a hold-and-drag snaps the other way: opening from closed ([base] 0) needs 35% of the
+ * way; closing from open needs only 15%, so a short drag up folds or shrinks.
+ */
+private fun snapPoint(base: Float): Float = if (base > 0.5f) 0.85f else 0.35f
 
 /** "+ N more from App" under a folded stack, "Show less" under an open one. */
 @Composable

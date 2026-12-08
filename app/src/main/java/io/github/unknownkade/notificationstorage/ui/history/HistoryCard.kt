@@ -8,6 +8,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,6 +56,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
@@ -76,7 +82,9 @@ import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
 import io.github.unknownkade.notificationstorage.ui.theme.appColors
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 
@@ -150,7 +158,12 @@ fun NotificationCard(
     val showing = swipe > 0.5f
 
     val cardColor = lerp(colors.card, tuckColor, tuck)
-    val cardShape = RoundedCornerShape(18.dp)
+    // While swiping, the card's left corners square off, so no rounded edge shows against the red.
+    val leftCorner = 18.dp * (1f - (swipe / with(density) { 24.dp.toPx() }).coerceIn(0f, 1f))
+    val loadedPicture = rememberPicture(entry.iconPath)
+    // With "hide content" on, the picture shows only once the card is open.
+    val picture = if (hideContent) null else loadedPicture
+    val cardShape = RoundedCornerShape(topStart = leftCorner, bottomStart = leftCorner, topEnd = 18.dp, bottomEnd = 18.dp)
 
     Box(
         modifier = modifier
@@ -161,12 +174,14 @@ fun NotificationCard(
                 scaleY = pressScale
                 if (raised) {
                     shadowElevation = 3.dp.toPx()
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(18.dp)
                 }
             }
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .drawBehind {
                 if (showing || isArmed) {
+                    // The red sits on the card's own color, not the screen background.
+                    drawRect(cardColor)
                     drawRect(
                         Brush.horizontalGradient(
                             0f to colors.error.copy(alpha = trackStart),
@@ -178,7 +193,7 @@ fun NotificationCard(
                 }
             },
     ) {
-        if (showing || isArmed) DeleteThumb(swipe, eased, isArmed, thresholdPx)
+        if (showing || isArmed) DeleteThumb(swipe, eased, isArmed, thresholdPx, Modifier.align(Alignment.CenterStart))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -283,14 +298,14 @@ fun NotificationCard(
                 if (concise) {
                     MorphLayout(
                         fraction = grow,
-                        first = { ConciseRow(entry, hideContent) },
-                        second = { FullContent(entry, folderName, expanded = true, hideContent = false, callbacks = callbacks) },
+                        first = { ConciseRow(entry, hideContent, picture) },
+                        second = { FullContent(entry, folderName, expanded = true, hideContent = false, callbacks = callbacks, picture = loadedPicture) },
                     )
                 } else {
                     MorphLayout(
                         fraction = grow,
-                        first = { FullContent(entry, folderName, expanded = false, hideContent = hideContent, callbacks = callbacks) },
-                        second = { FullContent(entry, folderName, expanded = true, hideContent = false, callbacks = callbacks) },
+                        first = { FullContent(entry, folderName, expanded = false, hideContent = hideContent, callbacks = callbacks, picture = picture) },
+                        second = { FullContent(entry, folderName, expanded = true, hideContent = false, callbacks = callbacks, picture = loadedPicture) },
                     )
                 }
             }
@@ -298,12 +313,14 @@ fun NotificationCard(
     }
 }
 
-/** The trash button behind a card being swiped; it fills in, like a switch, once armed. */
+/**
+ * The trash icon behind a card being swiped, centered on the card's height. It clicks on like
+ * a switch once armed: it turns solid and springs to full size.
+ */
 @Composable
-private fun DeleteThumb(swipe: Float, eased: Float, armed: Boolean, thresholdPx: Float) {
+private fun DeleteThumb(swipe: Float, eased: Float, armed: Boolean, thresholdPx: Float, modifier: Modifier = Modifier) {
     val colors = appColors
     val density = LocalDensity.current
-    val background by animateColorAsState(if (armed) colors.error else Color.Transparent, tween(160), label = "thumbBg")
     val tint by animateColorAsState(
         if (armed) colors.onError else colors.error.copy(alpha = 0.35f + 0.65f * eased),
         tween(160),
@@ -317,19 +334,15 @@ private fun DeleteThumb(swipe: Float, eased: Float, armed: Boolean, thresholdPx:
     val x = with(density) { min(max(16.dp.toPx(), swipe - 56.dp.toPx()), thresholdPx * 0.5f).toDp() }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .offset(x = x)
-            .padding(vertical = 4.dp)
             .size(40.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(background)
-            .border(2.dp, if (armed) colors.error else colors.error.copy(alpha = 0.25f + 0.6f * eased), CircleShape),
+            },
     ) {
-        Icon(painterResource(R.drawable.ic_line_trash), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Icon(painterResource(R.drawable.ic_line_trash), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -374,7 +387,7 @@ private fun MorphLayout(fraction: Float, first: @Composable () -> Unit, second: 
 
 /** A concise card: icon, title, the text cut off with "…", an unread dot and the time. */
 @Composable
-private fun ConciseRow(entry: NotificationEntity, hideContent: Boolean) {
+private fun ConciseRow(entry: NotificationEntity, hideContent: Boolean, picture: ImageBitmap?) {
     val colors = appColors
     val label = entry.appLabel.ifBlank { entry.packageName }
     val unread = !entry.isRead
@@ -389,7 +402,8 @@ private fun ConciseRow(entry: NotificationEntity, hideContent: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
     ) {
-        AppIcon(iconPath = entry.iconPath, packageName = entry.packageName, label = label, size = 28.dp, shape = RoundedCornerShape(9.dp))
+        AppIcon(iconPath = null, packageName = entry.packageName, label = label, size = 28.dp, shape = RoundedCornerShape(9.dp))
+        if (picture != null) NotificationPicture(picture, grown = false, size = 24.dp)
         Text(
             text = buildAnnotatedString {
                 val title = entry.title?.takeIf { it.isNotBlank() } ?: label
@@ -431,6 +445,7 @@ private fun FullContent(
     expanded: Boolean,
     hideContent: Boolean,
     callbacks: CardCallbacks,
+    picture: ImageBitmap?,
 ) {
     val colors = appColors
     val label = entry.appLabel.ifBlank { entry.packageName }
@@ -440,7 +455,7 @@ private fun FullContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(bottom = 8.dp),
         ) {
-            AppIcon(iconPath = entry.iconPath, packageName = entry.packageName, label = label, size = 32.dp, shape = RoundedCornerShape(10.dp))
+            AppIcon(iconPath = null, packageName = entry.packageName, label = label, size = 32.dp, shape = RoundedCornerShape(10.dp))
             Text(
                 label,
                 fontSize = 13.sp,
@@ -484,19 +499,25 @@ private fun FullContent(
         if (hideContent) {
             Text("Content hidden. Tap to show.", fontSize = 14.sp, lineHeight = 20.sp, color = colors.variant, maxLines = 1)
         } else {
-            entry.title?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    it,
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.on,
-                    maxLines = if (expanded) 3 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 2.dp),
-                )
+            // The notification's own picture sits left of the message, and grows with the card.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (picture != null) NotificationPicture(picture, grown = expanded, size = 46.dp, modifier = Modifier.padding(top = 2.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    entry.title?.takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            it,
+                            fontSize = 16.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.on,
+                            maxLines = if (expanded) 3 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                    }
+                    CardBody(entry, expanded)
+                }
             }
-            CardBody(entry, expanded)
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
@@ -507,6 +528,48 @@ private fun FullContent(
             ActionIcon(R.drawable.ic_line_info, "Details", colors.variant, callbacks.onDetails)
         }
     }
+}
+
+/**
+ * The notification's picture. Square ones (contact photos, avatars) are circles; others are
+ * photos in a rounded box. At [size] normally; [grown], an avatar is a 64dp circle and a
+ * photo about 132×100.
+ */
+@Composable
+private fun NotificationPicture(picture: ImageBitmap, grown: Boolean, size: Dp, modifier: Modifier = Modifier) {
+    val ratio = picture.width.toFloat() / picture.height.coerceAtLeast(1)
+    val avatar = ratio in 0.8f..1.25f
+    val (width, height) = when {
+        avatar && grown -> 64.dp to 64.dp
+        avatar -> size to size
+        grown -> 132.dp to 100.dp
+        else -> size * 4f / 3f to size
+    }
+    Image(
+        bitmap = picture,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(width, height)
+            .clip(if (avatar) CircleShape else RoundedCornerShape(if (grown) 12.dp else 6.dp)),
+    )
+}
+
+/** The saved picture at [iconPath], loaded off the main thread, or null if there's none to show. */
+@Composable
+private fun rememberPicture(iconPath: String?): ImageBitmap? {
+    val picture by produceState<ImageBitmap?>(null, iconPath) {
+        value = iconPath?.let { path ->
+            withContext(Dispatchers.IO) {
+                val bitmap = runCatching { BitmapFactory.decodeFile(path) }.getOrNull() ?: return@withContext null
+                // Older entries saved the small status icon when there was no picture; skip those.
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                if (isMonochrome(pixels)) null else bitmap.asImageBitmap()
+            }
+        }
+    }
+    return picture
 }
 
 /** The text: two lines that fade out only when there's more, or more of it when expanded. */
