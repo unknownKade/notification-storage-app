@@ -55,7 +55,15 @@ data class CaptureSettings(
     val clearCategories: Set<AppCategory> = AppCategory.entries.toSet(),
     /** Deleting an entry from the history also removes it from the notification shade, if it's still there. */
     val deleteClearsShade: Boolean = false,
-)
+    /** Shows the details icon on cards and the Cache settings. */
+    val developerMode: Boolean = false,
+) {
+    /**
+     * Days deleted entries are kept: the Cache setting in developer mode, otherwise always
+     * [DEFAULT_CACHE_DAYS].
+     */
+    val effectiveCacheDays: Int get() = if (developerMode) cacheDays else DEFAULT_CACHE_DAYS
+}
 
 /** The color palettes offered in Settings; each has light and dark versions. */
 enum class ColorPalette(val label: String) {
@@ -75,7 +83,7 @@ enum class ThemeMode(val label: String) {
 /** How long deleted entries stay in the cache, in days. */
 val CACHE_OPTIONS = listOf(7, 30, 90)
 
-const val DEFAULT_CACHE_DAYS = 30
+const val DEFAULT_CACHE_DAYS = 90
 
 /** The auto-delete choices offered, in days; 0 means never. */
 val RETENTION_OPTIONS = listOf(0, 7, 30, 90)
@@ -109,6 +117,7 @@ class CaptureSettingsRepository @Inject constructor(
                     it.name !in prefs[NO_CLEAR_CATEGORIES].orEmpty()
                 }.toSet(),
                 deleteClearsShade = prefs[DELETE_CLEARS_SHADE] ?: false,
+                developerMode = prefs[DEVELOPER_MODE] ?: false,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -147,6 +156,8 @@ class CaptureSettingsRepository @Inject constructor(
         prefs[NO_CLEAR_CATEGORIES] = excluded
     }
 
+    suspend fun setDeveloperMode(on: Boolean) = dataStore.edit { it[DEVELOPER_MODE] = on }
+
     /** Stores only types switched away from their default; see [AppCategory.tracked]. */
     suspend fun setCategoryTracked(category: AppCategory, tracked: Boolean) = dataStore.edit { prefs ->
         val toggled = prefs[TOGGLED_CATEGORIES].orEmpty().toMutableSet()
@@ -169,5 +180,6 @@ class CaptureSettingsRepository @Inject constructor(
         val CLEAR_FROM_SHADE = booleanPreferencesKey("clear_from_shade")
         val NO_CLEAR_CATEGORIES = stringSetPreferencesKey("no_clear_categories")
         val DELETE_CLEARS_SHADE = booleanPreferencesKey("delete_clears_shade")
+        val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
     }
 }

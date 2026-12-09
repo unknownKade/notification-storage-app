@@ -1,6 +1,11 @@
 package io.github.unknownkade.notificationstorage.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -90,6 +95,7 @@ class SettingsActions(
     val onCategoryTrackedChange: (AppCategory, Boolean) -> Unit,
     val onEmptyCache: () -> Unit,
     val onDeleteAll: () -> Unit,
+    val onDeveloperModeChange: (Boolean) -> Unit,
 )
 
 /**
@@ -120,7 +126,14 @@ fun SettingsScreen(
             ThemeCard(settings.themeMode, actions.onThemeModeChange)
             ColorsCard(settings.palette, actions.onPaletteChange)
             StorageCard(storage, storedCount, settings.retentionDays, actions.onRetentionDaysChange) { confirmDeleteAll = true }
-            CacheCard(cacheStats, storage, settings.cacheDays, actions.onCacheDaysChange) { confirmEmptyCache = true }
+            // The cache settings are for developers; otherwise deleted items stay 90 days.
+            AnimatedVisibility(
+                visible = settings.developerMode,
+                enter = expandVertically(tween(380)) + fadeIn(tween(260)),
+                exit = shrinkVertically(tween(380)) + fadeOut(tween(200)),
+            ) {
+                CacheCard(cacheStats, storage, settings.cacheDays, actions.onCacheDaysChange) { confirmEmptyCache = true }
+            }
 
             SurfaceCard(padding = 0.dp) {
                 Column(Modifier.padding(vertical = 6.dp)) {
@@ -209,20 +222,45 @@ fun SettingsScreen(
                 }
             }
 
+            val context = LocalContext.current
             SurfaceCard(padding = 0.dp) {
                 Column(Modifier.padding(vertical = 6.dp)) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
                     ) {
-                        CardHeading("About")
-                        Text("Version ${appVersion()}", fontSize = 13.sp, color = appColors.variant)
+                        CardHeading("Feedback")
+                        Text(
+                            "I'm an independent developer building this app on my own, and I'd love to hear " +
+                                "from you. Send feedback, requests for new features and bug reports. " +
+                                "For a bug, a screenshot helps a lot.",
+                            fontSize = 13.sp,
+                            color = appColors.variant,
+                        )
                     }
-                    val context = LocalContext.current
                     LinkRow(
                         title = "Send feedback",
-                        summary = "Email us. Your app version and build are filled in.",
+                        summary = "Opens an email with your app version and build filled in",
                         onClick = { sendFeedback(context) },
+                    )
+                }
+            }
+
+            SurfaceCard {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    CardHeading("About")
+                    Text("Version ${appVersion()}", fontSize = 13.sp, color = appColors.variant)
+                }
+            }
+
+            SurfaceCard(padding = 0.dp) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    CardHeading("Advanced", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp))
+                    SwitchRow(
+                        title = "Developer mode",
+                        summary = "Show each card's details (raw notification data) and the cache settings",
+                        checked = settings.developerMode,
+                        onCheckedChange = actions.onDeveloperModeChange,
                     )
                 }
             }

@@ -100,6 +100,12 @@ class SettingsViewModel @Inject constructor(
 
     fun setUnfoldAll(unfold: Boolean) = update { repository.setUnfoldAll(unfold) }
 
+    /** Turning it off goes back to the default cache time, so purge with that. */
+    fun setDeveloperMode(on: Boolean) = update {
+        repository.setDeveloperMode(on)
+        cleaner.applyRetention()
+    }
+
     fun emptyCache() = update {
         cleaner.emptyCache()
         storageRefresh.value++

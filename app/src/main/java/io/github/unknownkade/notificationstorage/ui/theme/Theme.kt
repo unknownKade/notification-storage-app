@@ -53,6 +53,14 @@ data class AppColors(
     val snackFg: Color,
     val snackAccent: Color,
     val dark: Boolean,
+    /** Selection: the selected chip, the segmented highlight, the open filter button. */
+    val selection: Color = on,
+    val onSelection: Color = bg,
+    /** Marks: stars and unread dots. */
+    val mark: Color = accent,
+    /** The "New" badge. */
+    val badge: Color = accentContainer,
+    val onBadge: Color = onAccentContainer,
 )
 
 val LocalAppColors = staticCompositionLocalOf { classicLight }
@@ -116,6 +124,11 @@ private fun animated(target: AppColors): AppColors {
         snackFg = animateColorAsState(target.snackFg, spec, label = "snackFg").value,
         snackAccent = animateColorAsState(target.snackAccent, spec, label = "snackAccent").value,
         dark = target.dark,
+        selection = animateColorAsState(target.selection, spec, label = "selection").value,
+        onSelection = animateColorAsState(target.onSelection, spec, label = "onSelection").value,
+        mark = animateColorAsState(target.mark, spec, label = "mark").value,
+        badge = animateColorAsState(target.badge, spec, label = "badge").value,
+        onBadge = animateColorAsState(target.onBadge, spec, label = "onBadge").value,
     )
 }
 
@@ -148,6 +161,7 @@ private fun AppColors.toColorScheme() = if (dark) {
 private fun c(rgb: Long) = Color(0xFF000000 or rgb)
 
 // Colors from the design prototype. Each palette overrides Classic's colors; error colors are shared.
+// Dusk, Lagoon and Ember use all four of their colors: text, selection, marks and accent.
 private val classicLight = AppColors(
     bg = c(0xF2F0EC), card = c(0xFFFFFF), on = c(0x1C1B19), variant = c(0x64605A),
     accent = c(0x2F55D4), onAccent = c(0xFFFFFF), accentContainer = c(0xE2E8FB), onAccentContainer = c(0x16307F),
@@ -165,10 +179,11 @@ private val classicDark = AppColors(
 )
 
 private val duskLight = classicLight.copy(
-    bg = c(0xF3EEF3), card = c(0xFFFFFF), on = c(0x1D2343), variant = c(0x665C77),
-    accent = c(0xA93A70), onAccent = c(0xFFFFFF), accentContainer = c(0xF5DEEA), onAccentContainer = c(0x86396E),
+    bg = c(0xF3EEF3), card = c(0xFFFFFF), on = c(0x1D356D), variant = c(0x665C77),
+    accent = c(0xC23E73), onAccent = c(0xFFFFFF), accentContainer = c(0xF5DEEA), onAccentContainer = c(0x86396E),
     line = c(0xE5DAE5), layerA = c(0xFAF6F9), layerB = c(0xEEE6EE),
     snackBg = c(0x1D356D), snackFg = c(0xF3EEF3), snackAccent = c(0xF3A2C3),
+    selection = c(0x52366F), onSelection = c(0xFFFFFF), mark = c(0x86396E), badge = c(0x86396E), onBadge = c(0xFFFFFF),
 )
 
 private val duskDark = classicDark.copy(
@@ -176,13 +191,15 @@ private val duskDark = classicDark.copy(
     accent = c(0xE7739F), onAccent = c(0x3B0A22), accentContainer = c(0x52366F), onAccentContainer = c(0xF7DDEA),
     line = c(0x2E3663), layerA = c(0x19213F), layerB = c(0x151C37),
     snackBg = c(0xEEE8F4), snackFg = c(0x1D2343), snackAccent = c(0xC23E73),
+    selection = c(0x52366F), onSelection = c(0xFFFFFF), mark = c(0xB4579A), badge = c(0xB4579A), onBadge = c(0xFFFFFF),
 )
 
 private val lagoonLight = classicLight.copy(
-    bg = c(0xEEF3F2), card = c(0xFFFFFF), on = c(0x10262E), variant = c(0x5B6E70),
-    accent = c(0x13798A), onAccent = c(0xFFFFFF), accentContainer = c(0xD6EEF0), onAccentContainer = c(0x0B4F5E),
+    bg = c(0xEEF3F2), card = c(0xFFFFFF), on = c(0x0B3B4F), variant = c(0x5B6E70),
+    accent = c(0x1F8A7D), onAccent = c(0xFFFFFF), accentContainer = c(0xD6EEF0), onAccentContainer = c(0x0B4F5E),
     line = c(0xD9E4E3), layerA = c(0xF7FAFA), layerB = c(0xE8EFEE),
     snackBg = c(0x0B3B4F), snackFg = c(0xEEF3F2), snackAccent = c(0xE9C46A),
+    selection = c(0x13667A), onSelection = c(0xFFFFFF), mark = c(0xE0A93B), badge = c(0xE0A93B), onBadge = c(0x3A2A05),
 )
 
 private val lagoonDark = classicDark.copy(
@@ -190,13 +207,15 @@ private val lagoonDark = classicDark.copy(
     accent = c(0x5CC8B8), onAccent = c(0x032A26), accentContainer = c(0x13525C), onAccentContainer = c(0xCFF3EE),
     line = c(0x20383F), layerA = c(0x11242A), layerB = c(0x0E1F25),
     snackBg = c(0xE6F0EF), snackFg = c(0x10262E), snackAccent = c(0x13798A),
+    selection = c(0x13667A), onSelection = c(0xFFFFFF), mark = c(0xE9C46A), badge = c(0xE9C46A), onBadge = c(0x3A2A05),
 )
 
 private val emberLight = classicLight.copy(
     bg = c(0xF6F0EA), card = c(0xFFFFFF), on = c(0x2B2118), variant = c(0x76665A),
-    accent = c(0xC0502F), onAccent = c(0xFFFFFF), accentContainer = c(0xF8E0D4), onAccentContainer = c(0x7A2E16),
+    accent = c(0xC8553D), onAccent = c(0xFFFFFF), accentContainer = c(0xF8E0D4), onAccentContainer = c(0x7A2E16),
     line = c(0xE8DDD3), layerA = c(0xFBF7F3), layerB = c(0xF0E8E0),
     snackBg = c(0x2B2118), snackFg = c(0xF6F0EA), snackAccent = c(0xF2A65A),
+    selection = c(0x6F3B1F), onSelection = c(0xFFFFFF), mark = c(0xE8913A), badge = c(0xE8913A), onBadge = c(0x3A1A02),
 )
 
 private val emberDark = classicDark.copy(
@@ -204,4 +223,5 @@ private val emberDark = classicDark.copy(
     accent = c(0xF08A5D), onAccent = c(0x3A1305), accentContainer = c(0x5A2A17), onAccentContainer = c(0xFFDCC9),
     line = c(0x3A2C22), layerA = c(0x211812), layerB = c(0x1C1410),
     snackBg = c(0xF3E9E0), snackFg = c(0x2B2118), snackAccent = c(0xC0502F),
+    selection = c(0x8A4A28), onSelection = c(0xFFFFFF), mark = c(0xF2A65A), badge = c(0xF2A65A), onBadge = c(0x3A1A02),
 )

@@ -200,6 +200,7 @@ class MainActivity : ComponentActivity() {
                                     onCategoryTrackedChange = trackedAppsViewModel::setCategoryTracked,
                                     onEmptyCache = settingsViewModel::emptyCache,
                                     onDeleteAll = settingsViewModel::deleteAll,
+                                    onDeveloperModeChange = settingsViewModel::setDeveloperMode,
                                 ),
                                 modifier = contentModifier,
                             )
@@ -262,6 +263,7 @@ class MainActivity : ComponentActivity() {
                                     unfoldAll = settings?.unfoldAll ?: false,
                                     onConciseChange = settingsViewModel::setConciseCards,
                                     onUnfoldAllChange = settingsViewModel::setUnfoldAll,
+                                    developerMode = settings?.developerMode ?: false,
                                 ),
                                 onQueryChange = historyViewModel::setQuery,
                                 onSelectCollection = historyViewModel::selectCollection,

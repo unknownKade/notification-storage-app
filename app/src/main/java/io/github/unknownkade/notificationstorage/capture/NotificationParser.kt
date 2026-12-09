@@ -28,7 +28,10 @@ data class CapturedNotification(
     val category: String?,
     val rawExtrasJson: String,
     val contentHash: String,
-    /** Large icon if the app set one, else the small icon. Saved to a file only when stored. */
+    /**
+     * The notification's own picture (its large icon, such as a contact photo), or null. The
+     * small status icon isn't kept: the card shows the app's launcher icon instead.
+     */
     val icon: Icon?,
 )
 
@@ -66,7 +69,7 @@ class NotificationParser @Inject constructor(
             category = notification.category,
             rawExtrasJson = ExtrasJson.toJson(extras),
             contentHash = ContentHash.of(title, text, bigText, subText, messagesJson),
-            icon = notification.getLargeIcon() ?: notification.smallIcon,
+            icon = notification.getLargeIcon(),
         )
     }
 
