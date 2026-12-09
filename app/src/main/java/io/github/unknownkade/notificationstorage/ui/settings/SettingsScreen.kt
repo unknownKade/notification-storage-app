@@ -194,21 +194,34 @@ fun SettingsScreen(
                 }
             }
 
+            val context = LocalContext.current
             SurfaceCard(padding = 0.dp) {
                 Column(Modifier.padding(vertical = 6.dp)) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
                     ) {
-                        CardHeading("About")
-                        Text("Version ${appVersion()}", fontSize = 13.sp, color = appColors.variant)
+                        CardHeading("Feedback")
+                        Text(
+                            "I'm an independent developer building this app on my own, and I'd love to hear " +
+                                "from you. Send feedback, requests for new features and bug reports. " +
+                                "For a bug, a screenshot helps a lot.",
+                            fontSize = 13.sp,
+                            color = appColors.variant,
+                        )
                     }
-                    val context = LocalContext.current
                     LinkRow(
                         title = "Send feedback",
-                        summary = "Email us. Your app version and build are filled in.",
+                        summary = "Opens an email with your app version and build filled in",
                         onClick = { sendFeedback(context) },
                     )
+                }
+            }
+
+            SurfaceCard {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    CardHeading("About")
+                    Text("Version ${appVersion()}", fontSize = 13.sp, color = appColors.variant)
                 }
             }
 

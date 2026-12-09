@@ -6,12 +6,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import io.github.unknownkade.notificationstorage.BuildConfig
 
 /**
- * Where "Send feedback" emails go.
- * TODO(issue 15): placeholder until Kade confirms the address.
+ * Where "Send feedback" emails go: the FEEDBACK_EMAIL repository variable, baked in at build time.
+ * Empty in local builds, where the email opens with no recipient.
  */
-const val FEEDBACK_EMAIL = "feedback@example.com"
+val FEEDBACK_EMAIL: String = BuildConfig.FEEDBACK_EMAIL
 
 private const val GMAIL_PACKAGE = "com.google.android.gm"
 
@@ -62,7 +63,7 @@ fun sendFeedback(context: Context) {
     val body = feedbackBody(info)
     fun intent(pkg: String?) = Intent(Intent.ACTION_SENDTO, Uri.parse(feedbackMailto(FEEDBACK_EMAIL, subject, body))).apply {
         // Some email apps read the extras instead of the mailto: query, so set both.
-        putExtra(Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_EMAIL))
+        if (FEEDBACK_EMAIL.isNotEmpty()) putExtra(Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_EMAIL))
         putExtra(Intent.EXTRA_SUBJECT, subject)
         putExtra(Intent.EXTRA_TEXT, body)
         if (pkg != null) setPackage(pkg)
@@ -76,5 +77,6 @@ fun sendFeedback(context: Context) {
             // Try the next one.
         }
     }
-    Toast.makeText(context, "No email app found. Send feedback to $FEEDBACK_EMAIL", Toast.LENGTH_LONG).show()
+    val where = if (FEEDBACK_EMAIL.isNotEmpty()) " Send feedback to $FEEDBACK_EMAIL" else ""
+    Toast.makeText(context, "No email app found.$where", Toast.LENGTH_LONG).show()
 }

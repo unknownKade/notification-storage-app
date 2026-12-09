@@ -11,6 +11,10 @@ plugins {
 val appVersionCode = providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull() ?: 1
 val appVersionName = providers.gradleProperty("appVersionName").get()
 
+// Where Settings > Send feedback emails go. CI passes it from the FEEDBACK_EMAIL repository
+// variable (or secret); local builds leave it empty and the email opens with no recipient.
+val feedbackEmail = providers.environmentVariable("FEEDBACK_EMAIL").orNull?.trim().orEmpty()
+
 // CI decodes the fixed signing key from repository secrets and passes its path here. Without it
 // (local builds, or before the secrets exist) the usual per-machine debug key is used.
 val signingKeystore = providers.environmentVariable("SIGNING_KEYSTORE_PATH").orNull
@@ -32,6 +36,7 @@ android {
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
+        buildConfigField("String", "FEEDBACK_EMAIL", "\"${feedbackEmail.replace("\\", "").replace("\"", "")}\"")
     }
 
     signingConfigs {
@@ -62,6 +67,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
