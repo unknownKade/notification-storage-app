@@ -100,6 +100,8 @@ class CardStyle(
     val unfoldAll: Boolean,
     val onConciseChange: (Boolean) -> Unit,
     val onUnfoldAllChange: (Boolean) -> Unit,
+    /** Developer mode shows each card's details icon. */
+    val developerMode: Boolean = false,
 )
 
 /**
@@ -206,6 +208,7 @@ fun HistoryScreen(
                         onOpenChange = { stackOpen[stack.key] = it },
                         grown = grown,
                         concise = style.concise,
+                        developerMode = style.developerMode,
                         hideContent = hideContent,
                         folderNames = folderNames,
                         actions = actions,
@@ -261,6 +264,7 @@ private fun StackItem(
     onOpenChange: (Boolean) -> Unit,
     grown: SnapshotStateMap<Long, Boolean>,
     concise: Boolean,
+    developerMode: Boolean,
     hideContent: Boolean,
     folderNames: Map<Long, String>,
     actions: HistoryActions,
@@ -355,15 +359,18 @@ private fun StackItem(
                             started
                         }
                         val stackMode = mode is HoldDrag.Stack
-                        val px = with(density) { (if (stackMode) 170.dp else 110.dp).toPx() }
                         val base = when (mode) {
                             is HoldDrag.Stack -> mode.base
                             is HoldDrag.Grow -> mode.base
                         }
+                        // Folding an open stack by pushing up is half again as sensitive, so a
+                        // short flick of about 17dp is enough.
+                        val distance = if (stackMode) (if (base > 0.5f && dy < 0) 170.dp / 1.5f else 170.dp) else 110.dp
+                        val px = with(density) { distance.toPx() }
                         var f = base + dy / px
                         if (f > 1f) f = 1f + (f - 1f) * (if (stackMode) 0.3f else 0.15f)
                         if (f < 0f) f *= if (stackMode) 0.25f else 0.15f
-                        val nowOver = f > (if (base > 0.5f) 0.65f else 0.35f)
+                        val nowOver = f > snapPoint(base)
                         if (nowOver != over) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         over = nowOver
                         val target = if (stackMode) unfold else growAnim((mode as HoldDrag.Grow).id)
@@ -373,7 +380,7 @@ private fun StackItem(
                     onHoldDragEnd = {
                         when (val mode = drag) {
                             is HoldDrag.Stack -> {
-                                val openIt = unfold.value > (if (mode.base > 0.5f) 0.65f else 0.35f)
+                                val openIt = unfold.value > snapPoint(mode.base)
                                 // The top card takes over from the stack's progress before it settles.
                                 scope.launch { growAnim(stack.head.id).snapTo(unfold.value.coerceIn(0f, 1f)) }
                                 drag = null
@@ -383,7 +390,7 @@ private fun StackItem(
                                 stack.members.forEach { if (!openIt) animateGrow(it.id, false) }
                             }
                             is HoldDrag.Grow -> {
-                                val g = growAnim(mode.id).value > (if (mode.base > 0.5f) 0.65f else 0.35f)
+                                val g = growAnim(mode.id).value > snapPoint(mode.base)
                                 drag = null
                                 grown[mode.id] = g
                                 if (g) actions.onMarkRead(entry)
@@ -395,7 +402,7 @@ private fun StackItem(
                     onDelete = { actions.onRemove(entry) },
                     onOpen = { actions.onOpen(entry) },
                     onMove = { onMove(entry) },
-                    onDetails = { actions.onShowDetail(entry) },
+                    onDetails = if (developerMode) ({ actions.onShowDetail(entry) }) else null,
                     onStar = { actions.onSetStarred(entry, it) },
                 )
                 NotificationCard(
@@ -425,6 +432,12 @@ private fun StackItem(
         }
     }
 }
+
+/**
+ * Where a hold-and-drag snaps the other way: opening from closed ([base] 0) needs 35% of the
+ * way; closing from open needs only 15%, so a short drag up folds or shrinks.
+ */
+private fun snapPoint(base: Float): Float = if (base > 0.5f) 0.85f else 0.35f
 
 /** "+ N more from App" under a folded stack, "Show less" under an open one. */
 @Composable
@@ -490,9 +503,38 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier
                     }
                     field()
                 }
+                ClearButton(visible = query.isNotEmpty()) { onQueryChange("") }
             }
         },
     )
+}
+
+/** A small round × that clears the search; it pops in once there's text. */
+@Composable
+private fun ClearButton(visible: Boolean, onClick: () -> Unit) {
+    val colors = appColors
+    val scale by animateFloatAsState(
+        if (visible) 1f else 0.4f,
+        spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+        label = "clearScale",
+    )
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(180), label = "clearAlpha")
+    if (!visible && alpha == 0f) return
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(22.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+            }
+            .background(colors.variant, androidx.compose.foundation.shape.CircleShape)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(enabled = visible, role = Role.Button, onClickLabel = "Clear search", onClick = onClick),
+    ) {
+        LineIcon(R.drawable.ic_line_close, size = 12.dp, tint = colors.card)
+    }
 }
 
 /** All, Starred, then each folder, with the filter button at the end. */
@@ -536,9 +578,9 @@ private fun ChipRow(
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = appColors
     val shape = RoundedCornerShape(12.dp)
-    val background by animateColorAsState(if (selected) colors.on else colors.card, tween(260), label = "chipBg")
-    val content by animateColorAsState(if (selected) colors.bg else colors.on, tween(260), label = "chipFg")
-    val border by animateColorAsState(if (selected) colors.on else colors.line, tween(260), label = "chipBorder")
+    val background by animateColorAsState(if (selected) colors.selection else colors.card, tween(260), label = "chipBg")
+    val content by animateColorAsState(if (selected) colors.onSelection else colors.on, tween(260), label = "chipFg")
+    val border by animateColorAsState(if (selected) colors.selection else colors.line, tween(260), label = "chipBorder")
     val scale by animateFloatAsState(
         if (selected) 1.03f else 1f,
         spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),

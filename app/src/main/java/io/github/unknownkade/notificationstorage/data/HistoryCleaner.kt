@@ -80,7 +80,7 @@ class HistoryCleaner @Inject constructor(
     suspend fun applyRetention(now: Long = System.currentTimeMillis()): Int {
         lastRetentionRun = now
         val current = settings.current()
-        val purged = Retention.cutoff(current.cacheDays, now)?.let { purgeCache(it) } ?: 0
+        val purged = Retention.cutoff(current.effectiveCacheDays, now)?.let { purgeCache(it) } ?: 0
         val cutoff = Retention.cutoff(current.retentionDays, now) ?: return purged
         return purged + locked {
             val icons = dao.iconPathsOlderThan(cutoff)

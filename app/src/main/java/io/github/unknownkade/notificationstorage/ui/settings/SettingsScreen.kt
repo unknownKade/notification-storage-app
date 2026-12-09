@@ -1,6 +1,11 @@
 package io.github.unknownkade.notificationstorage.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -87,6 +92,7 @@ class SettingsActions(
     val onCategoryTrackedChange: (AppCategory, Boolean) -> Unit,
     val onEmptyCache: () -> Unit,
     val onDeleteAll: () -> Unit,
+    val onDeveloperModeChange: (Boolean) -> Unit,
 )
 
 /**
@@ -117,7 +123,14 @@ fun SettingsScreen(
             ThemeCard(settings.themeMode, actions.onThemeModeChange)
             ColorsCard(settings.palette, actions.onPaletteChange)
             StorageCard(storage, storedCount, settings.retentionDays, actions.onRetentionDaysChange) { confirmDeleteAll = true }
-            CacheCard(cacheStats, storage, settings.cacheDays, actions.onCacheDaysChange) { confirmEmptyCache = true }
+            // The cache settings are for developers; otherwise deleted items stay 90 days.
+            AnimatedVisibility(
+                visible = settings.developerMode,
+                enter = expandVertically(tween(380)) + fadeIn(tween(260)),
+                exit = shrinkVertically(tween(380)) + fadeOut(tween(200)),
+            ) {
+                CacheCard(cacheStats, storage, settings.cacheDays, actions.onCacheDaysChange) { confirmEmptyCache = true }
+            }
 
             SurfaceCard(padding = 0.dp) {
                 Column(Modifier.padding(vertical = 6.dp)) {
@@ -195,6 +208,18 @@ fun SettingsScreen(
                         title = "Send feedback",
                         summary = "Email us. Your app version and build are filled in.",
                         onClick = { sendFeedback(context) },
+                    )
+                }
+            }
+
+            SurfaceCard(padding = 0.dp) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    CardHeading("Advanced", Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp))
+                    SwitchRow(
+                        title = "Developer mode",
+                        summary = "Show each card's details (raw notification data) and the cache settings",
+                        checked = settings.developerMode,
+                        onCheckedChange = actions.onDeveloperModeChange,
                     )
                 }
             }
