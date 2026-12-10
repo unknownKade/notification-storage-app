@@ -79,12 +79,15 @@ data class DeviceStatus(
 class SettingsActions(
     val onBack: () -> Unit,
     val onOpenTrackedApps: () -> Unit,
+    val onOpenClearApps: () -> Unit,
     val onOpenNotificationAccess: () -> Unit,
     val onOpenBatterySettings: () -> Unit,
     val onCaptureEnabledChange: (Boolean) -> Unit,
     val onIgnoreOngoingChange: (Boolean) -> Unit,
     val onKeepAllUpdatesChange: (Boolean) -> Unit,
     val onHideContentChange: (Boolean) -> Unit,
+    val onClearFromShadeChange: (Boolean) -> Unit,
+    val onDeleteClearsShadeChange: (Boolean) -> Unit,
     val onRetentionDaysChange: (Int) -> Unit,
     val onCacheDaysChange: (Int) -> Unit,
     val onThemeModeChange: (ThemeMode) -> Unit,
@@ -184,6 +187,31 @@ fun SettingsScreen(
                         summary = "Save each change to a notification as its own entry, instead of only the latest",
                         checked = settings.keepAllUpdates,
                         onCheckedChange = actions.onKeepAllUpdatesChange,
+                    )
+                    SwitchRow(
+                        title = "Clear from notification shade",
+                        summary = if (settings.clearFromShade) {
+                            "Saved notifications leave the shade a few seconds after they arrive. " +
+                                "Calls, alarms and ongoing ones stay."
+                        } else {
+                            "Off. Saved notifications also stay in your notification shade."
+                        },
+                        checked = settings.clearFromShade,
+                        onCheckedChange = actions.onClearFromShadeChange,
+                    )
+                    if (settings.clearFromShade) {
+                        LinkRow(
+                            title = "Choose what's cleared",
+                            summary = clearSummary(settings, categories),
+                            onClick = actions.onOpenClearApps,
+                        )
+                    }
+                    SwitchRow(
+                        title = "Deleting also clears the shade",
+                        summary = "Swiping a notification out of your history removes it from the notification " +
+                            "shade too, if it's still there. Undo brings it back to the history only.",
+                        checked = settings.deleteClearsShade,
+                        onCheckedChange = actions.onDeleteClearsShadeChange,
                     )
                     SwitchRow(
                         title = "Hide content in the list",
@@ -543,6 +571,18 @@ private fun appVersion(): String {
     return remember(context) {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         "${info.versionName} (build ${info.longVersionCode})"
+    }
+}
+
+/** "All tracked types", or how many of the tracked types with apps are cleared. */
+private fun clearSummary(settings: CaptureSettings, categories: List<CategoryRow>): String {
+    val tracked = categories.filter { it.tracked && it.appCount > 0 }
+    if (tracked.isEmpty()) return "By app type or single app"
+    val cleared = tracked.count { it.category in settings.clearCategories }
+    return when (cleared) {
+        tracked.size -> "All tracked types · set single apps here"
+        0 -> "No types · set single apps here"
+        else -> "$cleared of ${tracked.size} tracked types · set single apps here"
     }
 }
 

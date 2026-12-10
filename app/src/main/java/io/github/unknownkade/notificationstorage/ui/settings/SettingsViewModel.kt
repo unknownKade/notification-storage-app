@@ -4,14 +4,15 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.unknownkade.notificationstorage.capture.NotificationRecorder
 import io.github.unknownkade.notificationstorage.data.HistoryCleaner
 import io.github.unknownkade.notificationstorage.data.StorageBreakdown
 import io.github.unknownkade.notificationstorage.data.StorageUsage
 import io.github.unknownkade.notificationstorage.data.db.CacheStats
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
 import io.github.unknownkade.notificationstorage.data.settings.CaptureSettings
-import io.github.unknownkade.notificationstorage.data.settings.ColorPalette
 import io.github.unknownkade.notificationstorage.data.settings.CaptureSettingsRepository
+import io.github.unknownkade.notificationstorage.data.settings.ColorPalette
 import io.github.unknownkade.notificationstorage.data.settings.ThemeMode
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,7 @@ class SettingsViewModel @Inject constructor(
     private val repository: CaptureSettingsRepository,
     private val cleaner: HistoryCleaner,
     private val storageUsage: StorageUsage,
+    private val recorder: NotificationRecorder,
     dao: NotificationDao,
 ) : AndroidViewModel(application) {
 
@@ -69,6 +71,14 @@ class SettingsViewModel @Inject constructor(
     fun setIgnoreOngoing(ignore: Boolean) = update { repository.setIgnoreOngoing(ignore) }
 
     fun setKeepAllUpdates(keep: Boolean) = update { repository.setKeepAllUpdates(keep) }
+
+    /** Turning it on also clears the saved notifications showing now. */
+    fun setClearFromShade(clear: Boolean) = update {
+        repository.setClearFromShade(clear)
+        if (clear) recorder.recheckShade()
+    }
+
+    fun setDeleteClearsShade(clear: Boolean) = update { repository.setDeleteClearsShade(clear) }
 
     fun setHideContent(hide: Boolean) = update { repository.setHideContent(hide) }
 

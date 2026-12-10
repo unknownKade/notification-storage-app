@@ -17,8 +17,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -32,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -40,6 +39,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.unknownkade.notificationstorage.data.settings.ColorPalette
+import io.github.unknownkade.notificationstorage.data.settings.ThemeMode
 import io.github.unknownkade.notificationstorage.ui.MainViewModel
 import io.github.unknownkade.notificationstorage.ui.history.CardStyle
 import io.github.unknownkade.notificationstorage.ui.history.DetailSheet
@@ -49,20 +50,20 @@ import io.github.unknownkade.notificationstorage.ui.history.HistoryViewModel
 import io.github.unknownkade.notificationstorage.ui.onboarding.NotificationAccess
 import io.github.unknownkade.notificationstorage.ui.onboarding.OnboardingScreen
 import io.github.unknownkade.notificationstorage.ui.settings.BatteryOptimization
+import io.github.unknownkade.notificationstorage.ui.settings.ClearAppsScreen
 import io.github.unknownkade.notificationstorage.ui.settings.DeviceStatus
 import io.github.unknownkade.notificationstorage.ui.settings.SettingsActions
 import io.github.unknownkade.notificationstorage.ui.settings.SettingsScreen
 import io.github.unknownkade.notificationstorage.ui.settings.SettingsViewModel
 import io.github.unknownkade.notificationstorage.ui.settings.TrackedAppsScreen
 import io.github.unknownkade.notificationstorage.ui.settings.TrackedAppsViewModel
-import io.github.unknownkade.notificationstorage.data.settings.ColorPalette
-import io.github.unknownkade.notificationstorage.data.settings.ThemeMode
 import io.github.unknownkade.notificationstorage.ui.theme.NotificationStorageTheme
 import io.github.unknownkade.notificationstorage.ui.theme.appColors
 import io.github.unknownkade.notificationstorage.ui.theme.isDark
+import kotlinx.coroutines.launch
 
 /** Full screens. The detail sheet opens over the history list. */
-private enum class Screen { History, Settings, TrackedApps }
+private enum class Screen { History, Settings, TrackedApps, ClearApps }
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -97,7 +98,7 @@ class MainActivity : ComponentActivity() {
 
                 var screen by rememberSaveable { mutableStateOf(Screen.History) }
                 BackHandler(enabled = screen != Screen.History) {
-                    screen = if (screen == Screen.TrackedApps) Screen.Settings else Screen.History
+                    screen = if (screen == Screen.TrackedApps || screen == Screen.ClearApps) Screen.Settings else Screen.History
                 }
 
                 // The entry whose detail sheet is showing, or null.
@@ -183,12 +184,15 @@ class MainActivity : ComponentActivity() {
                                 actions = SettingsActions(
                                     onBack = { screen = Screen.History },
                                     onOpenTrackedApps = { screen = Screen.TrackedApps },
+                                    onOpenClearApps = { screen = Screen.ClearApps },
                                     onOpenNotificationAccess = { NotificationAccess.openSettings(this@MainActivity) },
                                     onOpenBatterySettings = { BatteryOptimization.openSettings(this@MainActivity) },
                                     onCaptureEnabledChange = settingsViewModel::setCaptureEnabled,
                                     onIgnoreOngoingChange = settingsViewModel::setIgnoreOngoing,
                                     onKeepAllUpdatesChange = settingsViewModel::setKeepAllUpdates,
                                     onHideContentChange = settingsViewModel::setHideContent,
+                                    onClearFromShadeChange = settingsViewModel::setClearFromShade,
+                                    onDeleteClearsShadeChange = settingsViewModel::setDeleteClearsShade,
                                     onRetentionDaysChange = settingsViewModel::setRetentionDays,
                                     onCacheDaysChange = settingsViewModel::setCacheDays,
                                     onThemeModeChange = settingsViewModel::setThemeMode,
@@ -214,6 +218,21 @@ class MainActivity : ComponentActivity() {
                                 onCategoryTrackedChange = trackedAppsViewModel::setCategoryTracked,
                                 onAppTrackedChange = trackedAppsViewModel::setAppTracked,
                                 onDeleteStored = trackedAppsViewModel::deleteStored,
+                                modifier = contentModifier,
+                            )
+                        }
+
+                        Screen.ClearApps -> {
+                            LaunchedEffect(Unit) { trackedAppsViewModel.refresh() }
+                            val state by trackedAppsViewModel.state.collectAsStateWithLifecycle()
+                            val query by trackedAppsViewModel.query.collectAsStateWithLifecycle()
+                            ClearAppsScreen(
+                                state = state,
+                                query = query,
+                                onBack = { screen = Screen.Settings },
+                                onQueryChange = trackedAppsViewModel::setQuery,
+                                onCategoryClearChange = trackedAppsViewModel::setCategoryCleared,
+                                onAppClearChange = trackedAppsViewModel::setAppCleared,
                                 modifier = contentModifier,
                             )
                         }
