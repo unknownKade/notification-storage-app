@@ -21,7 +21,7 @@ abstract class AppDatabase : RoomDatabase() {
          * There is deliberately no destructive fallback: a missing migration crashes on open
          * instead of silently deleting the user's history. MigrationChainTest guards this.
          */
-        const val VERSION = 4
+        const val VERSION = 5
         const val FILE_NAME = "notifications.db"
     }
 }

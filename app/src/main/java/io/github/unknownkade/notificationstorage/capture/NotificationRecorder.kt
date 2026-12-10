@@ -6,6 +6,7 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.unknownkade.notificationstorage.data.HistoryCleaner
 import io.github.unknownkade.notificationstorage.data.apps.AppCategoryResolver
+import io.github.unknownkade.notificationstorage.data.apps.ShadeClearPolicy
 import io.github.unknownkade.notificationstorage.data.apps.TrackingPolicy
 import io.github.unknownkade.notificationstorage.data.db.AppRuleDao
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
@@ -16,6 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -36,6 +38,7 @@ class NotificationRecorder @Inject constructor(
     private val appRuleDao: AppRuleDao,
     private val categories: AppCategoryResolver,
     private val cleaner: HistoryCleaner,
+    private val shadeClearer: ShadeClearer,
 ) {
     private val serial = Dispatchers.IO.limitedParallelism(1)
 
@@ -46,6 +49,18 @@ class NotificationRecorder @Inject constructor(
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to record ${sbn.key}", e)
             }
+        }
+    }
+
+    /**
+     * Runs the notifications showing now through capture again, so the ones already saved are
+     * cleared from the shade. Call after the user turns clearing on for more notifications.
+     */
+    fun recheckShade() {
+        scope.launch {
+            // Give the cached settings a moment to pick up the change that was just saved.
+            delay(SETTINGS_SETTLE_MS)
+            shadeClearer.active().forEach(::enqueue)
         }
     }
 
@@ -71,7 +86,13 @@ class NotificationRecorder @Inject constructor(
             newHash = captured.contentHash,
             keepAllUpdates = current.keepAllUpdates,
         )
-        if (decision == SaveDecision.Skip) return
+        // Saved now or already saved earlier (same content): either way it's in the history.
+        val clear = current.clearFromShade &&
+            ShadeClearPolicy.appliesTo(category, current.clearCategories, rule?.clearFromShade)
+        if (decision == SaveDecision.Skip) {
+            if (clear) shadeClearer.clearLater(sbn)
+            return
+        }
 
         val iconPath = captured.icon?.let { iconStore.save(it, iconName(captured)) }
         val entity = captured.toEntity(iconPath)
@@ -91,6 +112,7 @@ class NotificationRecorder @Inject constructor(
             }
             SaveDecision.Skip -> Unit
         }
+        if (clear) shadeClearer.clearLater(sbn)
         cleaner.applyRetentionIfDue()
     }
 
@@ -117,5 +139,6 @@ class NotificationRecorder @Inject constructor(
 
     private companion object {
         const val TAG = "NotificationRecorder"
+        const val SETTINGS_SETTLE_MS = 1_000L
     }
 }

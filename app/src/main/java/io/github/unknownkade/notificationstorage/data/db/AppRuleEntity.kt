@@ -15,4 +15,9 @@ data class AppRuleEntity(
     /** Overrides the global "ignore ongoing" setting for this app when not null. */
     val ignoreOngoing: Boolean? = null,
     val keywordRulesJson: String? = null,
+    /**
+     * Whether this app's saved notifications are cleared from the notification shade: true or
+     * false overrides the app's type; null follows it. Only used while that setting is on.
+     */
+    val clearFromShade: Boolean? = null,
 )
