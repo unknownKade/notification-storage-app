@@ -30,6 +30,7 @@ data class HistoryState(
     val folders: List<FolderEntity> = emptyList(),
     val collection: HistoryCollection = HistoryCollection.All,
     val totalCount: Int = 0,
+    val options: ListOptions = ListOptions(),
     val loading: Boolean = true,
 )
 
@@ -49,6 +50,8 @@ class HistoryViewModel @Inject constructor(
 
     private val _collection = MutableStateFlow<HistoryCollection>(HistoryCollection.All)
 
+    private val _options = MutableStateFlow(ListOptions())
+
     private val _openFailures = MutableSharedFlow<NotificationEntity>(extraBufferCapacity = 1)
 
     /** Entries for which no step of the open chain worked, for a message on screen. */
@@ -56,19 +59,25 @@ class HistoryViewModel @Inject constructor(
 
     private val _removed = MutableSharedFlow<NotificationEntity>(extraBufferCapacity = 4)
 
-    /** Entries just removed, for an "Undo" message. Answer each with [undoRemove] or [confirmRemove]. */
+    /** Entries just deleted, for an "Undo" message. */
     val removed: SharedFlow<NotificationEntity> = _removed.asSharedFlow()
 
     val state: StateFlow<HistoryState> =
-        combine(dao.observeAll(), folderDao.observeAll(), _query, _selectedPackage, _collection) {
-                all, folders, query, pkg, collection ->
+        combine(
+            combine(dao.observeAll(), folderDao.observeAll(), ::Pair),
+            _query,
+            _selectedPackage,
+            _collection,
+            _options,
+        ) { (all, folders), query, pkg, collection, options ->
             val current = validCollection(collection, folders.mapTo(HashSet()) { it.id })
             HistoryState(
-                entries = filterEntries(all, query, pkg, current),
+                entries = applyListOptions(filterEntries(all, query, pkg, current), options, System.currentTimeMillis()),
                 apps = appOptions(all),
                 folders = folders,
                 collection = current,
                 totalCount = all.size,
+                options = options,
                 loading = false,
             )
         }
@@ -85,6 +94,10 @@ class HistoryViewModel @Inject constructor(
 
     fun selectCollection(collection: HistoryCollection) {
         _collection.value = collection
+    }
+
+    fun setListOptions(options: ListOptions) {
+        _options.value = options
     }
 
     /** Runs the tap-to-open chain. Call it from a tap, while our activity is on screen. */
@@ -125,7 +138,7 @@ class HistoryViewModel @Inject constructor(
         }
     }
 
-    /** Removes [entry] from the history. It can come back with [undoRemove] until [confirmRemove]. */
+    /** Moves [entry] from the history to the cache. [undoRemove] brings it back. */
     fun remove(entry: NotificationEntity) {
         viewModelScope.launch {
             if (cleaner.deleteEntry(entry.id)) _removed.emit(entry)
@@ -133,12 +146,7 @@ class HistoryViewModel @Inject constructor(
     }
 
     fun undoRemove(entry: NotificationEntity) {
-        viewModelScope.launch { cleaner.restore(entry) }
-    }
-
-    /** The removal of [entry] is final: its icon file goes too. */
-    fun confirmRemove(entry: NotificationEntity) {
-        viewModelScope.launch(Dispatchers.IO) { cleaner.discardIcon(entry.iconPath) }
+        viewModelScope.launch { cleaner.restore(entry.id) }
     }
 
     fun observeEntry(id: Long): Flow<NotificationEntity?> = dao.observeById(id)

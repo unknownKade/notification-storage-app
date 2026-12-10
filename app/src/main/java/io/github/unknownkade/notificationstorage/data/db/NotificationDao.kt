@@ -6,29 +6,44 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/** What the cache of deleted entries holds. */
+data class CacheStats(val count: Int = 0, val textBytes: Long = 0)
+
 @Dao
 interface NotificationDao {
 
-    /** Every entry, newest first. */
-    @Query("SELECT * FROM notifications ORDER BY postTime DESC, id DESC")
+    /** Every entry in the history (deleted ones excepted), newest first. */
+    @Query("SELECT * FROM notifications WHERE deletedAt IS NULL ORDER BY postTime DESC, id DESC")
     fun observeAll(): Flow<List<NotificationEntity>>
 
     @Query("SELECT * FROM notifications WHERE id = :id")
     fun observeById(id: Long): Flow<NotificationEntity?>
 
-    @Query("SELECT COUNT(*) FROM notifications")
+    @Query("SELECT COUNT(*) FROM notifications WHERE deletedAt IS NULL")
     fun observeCount(): Flow<Int>
+
+    /** How many deleted entries the cache holds, and roughly how many bytes of text they keep. */
+    @Query(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(" +
+            "COALESCE(LENGTH(title), 0) + COALESCE(LENGTH(text), 0) + COALESCE(LENGTH(bigText), 0) + " +
+            "COALESCE(LENGTH(subText), 0) + COALESCE(LENGTH(messagesJson), 0) + LENGTH(rawExtrasJson)" +
+            "), 0) AS textBytes FROM notifications WHERE deletedAt IS NOT NULL",
+    )
+    fun observeCacheStats(): Flow<CacheStats>
 
     /** Stored notifications per app, labelled with the app name of its latest entry. */
     @Query(
         "SELECT packageName, " +
             "(SELECT n2.appLabel FROM notifications n2 WHERE n2.packageName = n.packageName " +
             "ORDER BY n2.postTime DESC LIMIT 1) AS appLabel, " +
-            "COUNT(*) AS notificationCount FROM notifications n GROUP BY packageName",
+            "COUNT(*) AS notificationCount FROM notifications n WHERE deletedAt IS NULL GROUP BY packageName",
     )
     fun observeAppCounts(): Flow<List<AppCount>>
 
-    /** The most recently stored row for a notification key, used for dedupe. */
+    /**
+     * The most recently stored row for a notification key, used for dedupe. Deleted rows count:
+     * a repost with the same content stays deleted, a changed one comes back to the history.
+     */
     @Query("SELECT * FROM notifications WHERE sbnKey = :sbnKey ORDER BY id DESC LIMIT 1")
     suspend fun latestForKey(sbnKey: String): NotificationEntity?
 
@@ -54,8 +69,17 @@ interface NotificationDao {
     @Query("UPDATE notifications SET folderId = NULL WHERE folderId = :folderId")
     suspend fun clearFolder(folderId: Long)
 
-    @Query("DELETE FROM notifications WHERE id = :id")
-    suspend fun deleteById(id: Long): Int
+    /** Soft delete: moves the entry to the cache, or back to the history when [deletedAt] is null. */
+    @Query("UPDATE notifications SET deletedAt = :deletedAt WHERE id = :id")
+    suspend fun setDeletedAt(id: Long, deletedAt: Long?): Int
+
+    /** Icons of the entries [purgeDeletedBefore] removes. */
+    @Query("SELECT iconPath FROM notifications WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff AND iconPath IS NOT NULL")
+    suspend fun iconPathsDeletedBefore(cutoff: Long): List<String>
+
+    /** Empties the cache of entries deleted before [cutoff], for good. */
+    @Query("DELETE FROM notifications WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
+    suspend fun purgeDeletedBefore(cutoff: Long): Int
 
     @Query("SELECT iconPath FROM notifications WHERE packageName = :packageName AND iconPath IS NOT NULL")
     suspend fun iconPathsForPackage(packageName: String): List<String>

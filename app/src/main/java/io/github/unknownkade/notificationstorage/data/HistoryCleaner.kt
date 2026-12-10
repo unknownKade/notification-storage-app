@@ -2,8 +2,8 @@ package io.github.unknownkade.notificationstorage.data
 
 import android.util.Log
 import io.github.unknownkade.notificationstorage.capture.IconStore
+import io.github.unknownkade.notificationstorage.data.db.AppDatabase
 import io.github.unknownkade.notificationstorage.data.db.NotificationDao
-import io.github.unknownkade.notificationstorage.data.db.NotificationEntity
 import io.github.unknownkade.notificationstorage.data.settings.CaptureSettingsRepository
 import io.github.unknownkade.notificationstorage.di.ApplicationScope
 import javax.inject.Inject
@@ -23,9 +23,14 @@ object Retention {
     fun cutoff(days: Int, now: Long): Long? = if (days <= 0) null else now - days * DAY_MS
 }
 
-/** Deletes stored notifications and their icon files: per app, all, or by auto-delete age. */
+/**
+ * Deletes stored notifications and their icon files: per app, all, or by auto-delete age.
+ * Single entries are soft-deleted into the cache first, and purged when the cache retention
+ * passes or the user empties the cache.
+ */
 @Singleton
 class HistoryCleaner @Inject constructor(
+    private val db: AppDatabase,
     private val dao: NotificationDao,
     private val iconStore: IconStore,
     private val settings: CaptureSettingsRepository,
@@ -45,22 +50,39 @@ class HistoryCleaner @Inject constructor(
         dao.deleteAll().also { icons.forEach(iconStore::delete) }
     }
 
+    /** Moves one entry out of the history into the cache. [restore] brings it back. */
+    suspend fun deleteEntry(id: Long, now: Long = System.currentTimeMillis()): Boolean =
+        locked { dao.setDeletedAt(id, now) > 0 }
+
+    /** Puts an entry from the cache back in the history. */
+    suspend fun restore(id: Long) = locked { dao.setDeletedAt(id, null) }
+
     /**
-     * Removes one entry but keeps its icon file, so [restore] can bring it back. Call
-     * [discardIcon] once the removal is final.
+     * Removes every deleted entry for good, with its icon, and compacts the database so the
+     * space is given back.
      */
-    suspend fun deleteEntry(id: Long): Boolean = locked { dao.deleteById(id) > 0 }
+    suspend fun emptyCache(): Int {
+        val purged = purgeCache(Long.MAX_VALUE)
+        locked {
+            val sqlite = db.openHelper.writableDatabase
+            sqlite.execSQL("VACUUM")
+            sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        }
+        return purged
+    }
 
-    /** Puts back an entry removed by [deleteEntry], with the same id. */
-    suspend fun restore(entry: NotificationEntity) = locked { dao.insert(entry) }
+    private suspend fun purgeCache(cutoff: Long): Int = locked {
+        val icons = dao.iconPathsDeletedBefore(cutoff)
+        dao.purgeDeletedBefore(cutoff).also { icons.forEach(iconStore::delete) }
+    }
 
-    fun discardIcon(path: String?) = iconStore.delete(path)
-
-    /** Applies the auto-delete setting now. */
+    /** Applies the auto-delete and cache settings now. */
     suspend fun applyRetention(now: Long = System.currentTimeMillis()): Int {
         lastRetentionRun = now
-        val cutoff = Retention.cutoff(settings.current().retentionDays, now) ?: return 0
-        return locked {
+        val current = settings.current()
+        val purged = Retention.cutoff(current.cacheDays, now)?.let { purgeCache(it) } ?: 0
+        val cutoff = Retention.cutoff(current.retentionDays, now) ?: return purged
+        return purged + locked {
             val icons = dao.iconPathsOlderThan(cutoff)
             dao.deleteOlderThan(cutoff).also { icons.forEach(iconStore::delete) }
         }
@@ -75,7 +97,7 @@ class HistoryCleaner @Inject constructor(
         scope.launch {
             try {
                 val deleted = applyRetention()
-                if (deleted > 0) Log.i(TAG, "Auto-deleted $deleted old notifications")
+                if (deleted > 0) Log.i(TAG, "Auto-deleted $deleted old or cached notifications")
             } catch (e: Exception) {
                 Log.e(TAG, "Auto-delete failed", e)
             }

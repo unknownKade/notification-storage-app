@@ -3,6 +3,7 @@ package io.github.unknownkade.notificationstorage
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,6 +15,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +41,9 @@ import io.github.unknownkade.notificationstorage.ui.settings.SettingsScreen
 import io.github.unknownkade.notificationstorage.ui.settings.SettingsViewModel
 import io.github.unknownkade.notificationstorage.ui.settings.TrackedAppsScreen
 import io.github.unknownkade.notificationstorage.ui.settings.TrackedAppsViewModel
+import io.github.unknownkade.notificationstorage.data.settings.ThemeMode
 import io.github.unknownkade.notificationstorage.ui.theme.NotificationStorageTheme
+import io.github.unknownkade.notificationstorage.ui.theme.isDark
 
 /** Full screens. The detail sheet opens over the history list. */
 private enum class Screen { History, Settings, TrackedApps }
@@ -56,7 +60,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            NotificationStorageTheme {
+            val themeSettings by settingsViewModel.settings.collectAsStateWithLifecycle()
+            val darkTheme = (themeSettings?.themeMode ?: ThemeMode.AUTO).isDark()
+            // Status and navigation bar icons follow the app's theme, not only the system's.
+            DisposableEffect(darkTheme) {
+                val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) {
+                    darkTheme
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose {}
+            }
+            NotificationStorageTheme(darkTheme = darkTheme) {
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                     viewModel.refreshAccess()
                     settingsViewModel.refreshStatus()
@@ -86,20 +100,16 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     historyViewModel.removed.collect { entry ->
-                        // Each removal gets its own message; a newer one replaces the one showing,
-                        // which makes that earlier removal final.
+                        // Each deletion gets its own message; a newer one replaces the one showing.
+                        // Deleted entries stay in the cache either way, until it's emptied.
                         snackbarHostState.currentSnackbarData?.dismiss()
                         launch {
                             val result = snackbarHostState.showSnackbar(
-                                message = "Removed",
+                                message = "Deleted",
                                 actionLabel = "Undo",
                                 duration = SnackbarDuration.Short,
                             )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                historyViewModel.undoRemove(entry)
-                            } else {
-                                historyViewModel.confirmRemove(entry)
-                            }
+                            if (result == SnackbarResult.ActionPerformed) historyViewModel.undoRemove(entry)
                         }
                     }
                 }
@@ -118,10 +128,14 @@ class MainActivity : ComponentActivity() {
 
                         screen == Screen.Settings -> settings?.let { current ->
                             val storedCount by settingsViewModel.storedCount.collectAsStateWithLifecycle()
+                            val cacheStats by settingsViewModel.cacheStats.collectAsStateWithLifecycle()
+                            val storage by settingsViewModel.storage.collectAsStateWithLifecycle()
                             val batteryExempt by settingsViewModel.batteryExempt.collectAsStateWithLifecycle()
                             SettingsScreen(
                                 settings = current,
                                 storedCount = storedCount,
+                                cacheStats = cacheStats,
+                                storage = storage,
                                 status = DeviceStatus(accessGranted, connected, batteryExempt),
                                 onBack = { screen = Screen.History },
                                 onOpenTrackedApps = { screen = Screen.TrackedApps },
@@ -132,6 +146,9 @@ class MainActivity : ComponentActivity() {
                                 onKeepAllUpdatesChange = settingsViewModel::setKeepAllUpdates,
                                 onHideContentChange = settingsViewModel::setHideContent,
                                 onRetentionDaysChange = settingsViewModel::setRetentionDays,
+                                onCacheDaysChange = settingsViewModel::setCacheDays,
+                                onThemeModeChange = settingsViewModel::setThemeMode,
+                                onEmptyCache = settingsViewModel::emptyCache,
                                 onDeleteAll = settingsViewModel::deleteAll,
                                 modifier = contentModifier,
                             )
@@ -178,6 +195,7 @@ class MainActivity : ComponentActivity() {
                                 onQueryChange = historyViewModel::setQuery,
                                 onSelectPackage = historyViewModel::selectPackage,
                                 onSelectCollection = historyViewModel::selectCollection,
+                                onOptionsChange = historyViewModel::setListOptions,
                                 actions = historyActions,
                                 onOpenSettings = { screen = Screen.Settings },
                                 modifier = contentModifier,

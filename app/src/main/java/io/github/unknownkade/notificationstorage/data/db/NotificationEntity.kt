@@ -18,6 +18,7 @@ import androidx.room.PrimaryKey
         Index("packageName"),
         Index("postTime"),
         Index("folderId"),
+        Index("deletedAt"),
     ],
 )
 data class NotificationEntity(
@@ -47,6 +48,12 @@ data class NotificationEntity(
     val lastOpenStrategy: OpenStrategy? = null,
     /** The [FolderEntity] the user moved this entry to, or null for none. */
     val folderId: Long? = null,
+    /**
+     * When the user deleted this entry, epoch millis, or null if it's in the history. Deleted
+     * entries stay in the cache, out of the list, until the cache retention passes or the user
+     * empties the cache.
+     */
+    val deletedAt: Long? = null,
 )
 
 /** Steps of the tap-to-open chain (spec section 3), in the order they are tried. */
