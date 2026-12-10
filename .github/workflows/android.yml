@@ -42,6 +42,9 @@ jobs:
         run: echo "name=$(grep '^appVersionName=' gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Build and run unit tests
+        env:
+          # The Send feedback recipient: a repository variable, or a secret if it's stored as one.
+          FEEDBACK_EMAIL: ${{ vars.FEEDBACK_EMAIL || secrets.FEEDBACK_EMAIL }}
         run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
       - name: Lint
         run: ./gradlew --no-daemon lintDebug

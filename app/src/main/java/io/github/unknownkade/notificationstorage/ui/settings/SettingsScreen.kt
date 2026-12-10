@@ -60,6 +60,7 @@ import io.github.unknownkade.notificationstorage.data.settings.CaptureSettings
 import io.github.unknownkade.notificationstorage.data.settings.ColorPalette
 import io.github.unknownkade.notificationstorage.data.settings.RETENTION_OPTIONS
 import io.github.unknownkade.notificationstorage.data.settings.ThemeMode
+import io.github.unknownkade.notificationstorage.feedback.sendFeedback
 import io.github.unknownkade.notificationstorage.ui.components.LineIcon
 import io.github.unknownkade.notificationstorage.ui.components.PillSwitch
 import io.github.unknownkade.notificationstorage.ui.components.SegmentedControl
@@ -189,6 +190,30 @@ fun SettingsScreen(
                         summary = "Show only the app and time until you open a card",
                         checked = settings.hideContent,
                         onCheckedChange = actions.onHideContentChange,
+                    )
+                }
+            }
+
+            val context = LocalContext.current
+            SurfaceCard(padding = 0.dp) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+                    ) {
+                        CardHeading("Feedback")
+                        Text(
+                            "I'm an independent developer building this app on my own, and I'd love to hear " +
+                                "from you. Send feedback, requests for new features and bug reports. " +
+                                "For a bug, a screenshot helps a lot.",
+                            fontSize = 13.sp,
+                            color = appColors.variant,
+                        )
+                    }
+                    LinkRow(
+                        title = "Send feedback",
+                        summary = "Opens an email with your app version and build filled in",
+                        onClick = { sendFeedback(context) },
                     )
                 }
             }
