@@ -165,9 +165,12 @@ private fun AppRow(app: TrackedApp, onTrackedChange: (Boolean) -> Unit, onDelete
  * "+N" for the rest.
  */
 @Composable
-private fun AppIconStack(apps: List<TrackedApp>) {
-    val shown = apps.take(MAX_STACKED_ICONS)
-    val ring = MaterialTheme.colorScheme.surface
+internal fun AppIconStack(
+    apps: List<TrackedApp>,
+    ring: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surface,
+    maxIcons: Int = MAX_STACKED_ICONS,
+) {
+    val shown = apps.take(maxIcons)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy((-8).dp),

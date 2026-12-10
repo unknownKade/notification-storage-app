@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
 
 data class HistoryState(
     val entries: List<NotificationEntity> = emptyList(),
-    val apps: List<AppOption> = emptyList(),
+    /** [entries] with runs from the same app stacked, in the plain newest-first view only. */
+    val stacks: List<EntryStack> = emptyList(),
     val folders: List<FolderEntity> = emptyList(),
     val collection: HistoryCollection = HistoryCollection.All,
     val totalCount: Int = 0,
@@ -44,9 +45,6 @@ class HistoryViewModel @Inject constructor(
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
-
-    private val _selectedPackage = MutableStateFlow<String?>(null)
-    val selectedPackage: StateFlow<String?> = _selectedPackage.asStateFlow()
 
     private val _collection = MutableStateFlow<HistoryCollection>(HistoryCollection.All)
 
@@ -66,14 +64,16 @@ class HistoryViewModel @Inject constructor(
         combine(
             combine(dao.observeAll(), folderDao.observeAll(), ::Pair),
             _query,
-            _selectedPackage,
             _collection,
             _options,
-        ) { (all, folders), query, pkg, collection, options ->
+        ) { (all, folders), query, collection, options ->
             val current = validCollection(collection, folders.mapTo(HashSet()) { it.id })
+            val entries = applyListOptions(filterEntries(all, query, null, current), options)
+            // Any search, filter or other sort spreads the stacks out, as in the design.
+            val stack = current == HistoryCollection.All && query.isBlank() && options == ListOptions()
             HistoryState(
-                entries = applyListOptions(filterEntries(all, query, pkg, current), options, System.currentTimeMillis()),
-                apps = appOptions(all),
+                entries = entries,
+                stacks = stackEntries(entries, stack),
                 folders = folders,
                 collection = current,
                 totalCount = all.size,
@@ -86,10 +86,6 @@ class HistoryViewModel @Inject constructor(
 
     fun setQuery(query: String) {
         _query.value = query
-    }
-
-    fun selectPackage(packageName: String?) {
-        _selectedPackage.value = packageName
     }
 
     fun selectCollection(collection: HistoryCollection) {
@@ -105,6 +101,12 @@ class HistoryViewModel @Inject constructor(
         viewModelScope.launch {
             if (opener.open(entry) == null) _openFailures.tryEmit(entry)
         }
+    }
+
+    /** Marks [entry] read, as when its card is grown or unfolded. */
+    fun markRead(entry: NotificationEntity) {
+        if (entry.isRead) return
+        viewModelScope.launch { dao.setRead(entry.id, true) }
     }
 
     fun setStarred(entry: NotificationEntity, starred: Boolean) {
