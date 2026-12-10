@@ -78,7 +78,8 @@ class NotificationRecorder @Inject constructor(
         when (decision) {
             SaveDecision.Insert -> notificationDao.insert(entity)
             is SaveDecision.Replace -> {
-                // A new version is unread again, but stays starred and in its folder.
+                // A new version is unread again (and back in the history if it was deleted), but stays
+                // starred and in its folder.
                 notificationDao.update(
                     entity.copy(
                         id = decision.id,
