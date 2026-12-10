@@ -22,9 +22,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.unknownkade.notificationstorage.data.apps.AppCategory
 import io.github.unknownkade.notificationstorage.data.settings.CaptureSettings
@@ -154,6 +156,14 @@ fun SettingsScreen(
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         ) { Text("Delete all history") }
+
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+        SectionHeader("About")
+        Text(
+            text = "Version ${appVersion()}",
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
         Spacer(Modifier.height(24.dp))
     }
 
@@ -170,6 +180,16 @@ fun SettingsScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** The installed version, such as "0.2.0 (build 42)". */
+@Composable
+private fun appVersion(): String {
+    val context = LocalContext.current
+    return remember(context) {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        "${info.versionName} (build ${info.longVersionCode})"
     }
 }
 

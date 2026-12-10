@@ -7,6 +7,7 @@ import android.util.Log
 import java.io.File
 import java.security.KeyStore
 import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -29,9 +30,11 @@ object DatabasePassphrase {
         if (file.exists()) {
             try {
                 return unwrap(file.readBytes())
-            } catch (e: Exception) {
-                // The Keystore key is gone (for example after a restore to a new device), so the
-                // existing database can never be opened again. Start over with a fresh one.
+            } catch (e: PassphraseLostException) {
+                // The Keystore key is gone or no longer matches (for example after a restore to a
+                // new device), so the existing database can never be opened again. Start over.
+                // Any other failure is rethrown rather than treated as loss, so a transient
+                // Keystore error can't delete the user's history.
                 Log.w(TAG, "Stored passphrase can't be unwrapped; resetting the database", e)
                 context.deleteDatabase(AppDatabase.FILE_NAME)
                 file.delete()
@@ -51,11 +54,17 @@ object DatabasePassphrase {
     private fun unwrap(stored: ByteArray): ByteArray {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         val key = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-            ?: error("Wrapping key missing")
+            ?: throw PassphraseLostException("Wrapping key missing", null)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, stored, 0, IV_LENGTH))
-        return cipher.doFinal(stored, IV_LENGTH, stored.size - IV_LENGTH)
+        return try {
+            cipher.doFinal(stored, IV_LENGTH, stored.size - IV_LENGTH)
+        } catch (e: AEADBadTagException) {
+            throw PassphraseLostException("Wrapping key doesn't match the stored passphrase", e)
+        }
     }
+
+    private class PassphraseLostException(message: String, cause: Throwable?) : Exception(message, cause)
 
     private fun wrappingKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
